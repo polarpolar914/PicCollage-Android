@@ -30,7 +30,7 @@
     <string name="photo_rotate">회전</string>
     <string name="photo_swap">자리 교환</string>
     <string name="photo_replace">바꾸기</string>
-    <string name="photo_hint">두 손가락으로 확대하고 끌어서 위치를 옮기세요</string>
+    <string name="photo_hint">두 손가락으로 확대, 끌어서 이동. 길게 눌러 끌면 자리 교환</string>
     <string name="swap_hint">자리를 바꿀 칸을 누르세요</string>
     <string name="photo_cell">사진 %1$d</string>
     <string name="empty_cell">빈 칸 %1$d. 사진 추가</string>
@@ -142,4 +142,7 @@
     <string name="increase">%1$s 늘리기</string>
     <string name="sticker_front">맨 앞으로</string>
     <string name="sticker_delete">스티커 삭제</string>
+    <string name="reset_collage">초기화</string>
+    <string name="reset_question">처음부터 다시 만들까요?</string>
+    <string name="reset_message">사진, 제목, 스티커를 지우고 레이아웃, 비율, 간격, 배경을 처음 상태로 되돌립니다. 이미 저장한 콜라주는 갤러리에 남습니다.</string>
 </resources>

@@ -42,6 +42,12 @@ data class ChangelogEntry(val version: String, val date: String, val notes: Stri
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        version = "1.6",
+        date = "2026-12-24",
+        notes = "• Hold a photo and drag it onto another cell to swap them\n" +
+            "• Added a Reset button that starts a new collage"
+    ),
+    ChangelogEntry(
         version = "1.5",
         date = "2026-12-24",
         notes = "• First release of My Collage, a fork of PicCollage for Android by tailgunnerx. Versions 1.0 to 1.4 below are the original project's releases\n" +

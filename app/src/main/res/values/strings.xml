@@ -31,7 +31,7 @@
     <string name="photo_rotate">Rotate</string>
     <string name="photo_swap">Swap</string>
     <string name="photo_replace">Replace</string>
-    <string name="photo_hint">Pinch to zoom and drag to move the photo</string>
+    <string name="photo_hint">Pinch to zoom, drag to move. Hold, then drag to swap cells</string>
     <string name="swap_hint">Tap the cell to swap with</string>
     <string name="photo_cell">Photo %1$d</string>
     <string name="empty_cell">Empty cell %1$d. Add a photo</string>
@@ -143,4 +143,7 @@
     <string name="increase">Increase %1$s</string>
     <string name="sticker_front">Bring to front</string>
     <string name="sticker_delete">Delete sticker</string>
+    <string name="reset_collage">Reset</string>
+    <string name="reset_question">Start over?</string>
+    <string name="reset_message">This clears the photos, title and stickers, and resets the layout, ratio, spacing and color. Saved collages stay in your gallery.</string>
 </resources>

@@ -1,0 +1,2 @@
+- Hold a photo and drag it onto another cell to swap them
+- Reset button to start a new collage

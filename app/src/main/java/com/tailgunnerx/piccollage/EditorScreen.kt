@@ -18,6 +18,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -32,17 +34,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +86,9 @@ private enum class Tool(@StringRes val label: Int, val icon: ImageVector) {
 /** The panel keeps one height so the collage never changes size when switching tools. */
 private val PANEL_HEIGHT = 156.dp
 
+/** Size of the photo under the finger while it is moved, relative to its cell. */
+private const val DRAG_PREVIEW_SCALE = 0.6f
+
 private val ImagesOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
 private val RainbowBrush = Brush.sweepGradient(
@@ -90,6 +102,7 @@ fun EditorScreen() {
 
     var settings by remember { mutableStateOf(SettingsStore.load(context)) }
     var showSettings by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
     val customGrid = remember { SettingsStore.loadCustomGrid(context) }
 
     // Persist the custom grid (debounced, since dragging lines fires many updates).
@@ -230,17 +243,18 @@ fun EditorScreen() {
         cellPicker.launch(ImagesOnly)
     }
 
+    fun swapCells(from: Int, to: Int) {
+        val swapped = swapSlots(photos.toList(), from, to)
+        photos.clear()
+        photos.addAll(swapped)
+        selectedPhoto = to
+        isSwapping = false
+    }
+
     fun tapCell(index: Int) {
         val from = activePhoto
         when {
-            isSwapping && from != null -> {
-                while (photos.size <= index) photos.add(null)
-                val moved = photos[from]
-                photos[from] = photos[index]
-                photos[index] = moved
-                selectedPhoto = index
-                isSwapping = false
-            }
+            isSwapping && from != null -> swapCells(from, index)
             shownPhotos[index] == null -> if (photoCount == 0) addPhotos() else pickForCell(index)
             else -> selectedPhoto = if (index == from) null else index
         }
@@ -282,12 +296,55 @@ fun EditorScreen() {
         }
     }
 
+    /** Starts a new collage. Export size and photo placement are app settings, so they stay. */
+    fun resetCollage() {
+        photos.clear()
+        stickers.clear()
+        selectedStickerId = null
+        title = TitleDecoration()
+        layout = CollageType.GRID_2X2
+        customGrid.changeCols(3)
+        customGrid.changeRows(3)
+        customGrid.resetLines()
+        spacing = BorderSpacing()
+        linkSpacing = true
+        borderStyle = BorderStyle.SolidColor(Color.White)
+        val defaults = AppSettings()
+        updateSettings(
+            settings.copy(
+                aspect = defaults.aspect,
+                customW = defaults.customW,
+                customH = defaults.customH,
+                cornerRadius = defaults.cornerRadius
+            )
+        )
+        tool = Tool.LAYOUT
+        clearPhotoSelection()
+    }
+
     // Android 9 and older need permission to write to the gallery.
     val writePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) save() else toast(context.getString(R.string.storage_needed))
     }
 
     BackHandler(enabled = activePhoto != null) { clearPhotoSelection() }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            containerColor = Dark800,
+            title = { Text(stringResource(R.string.reset_question), color = White, fontSize = 18.sp) },
+            text = { Text(stringResource(R.string.reset_message), color = Subtle, fontSize = 14.sp) },
+            confirmButton = {
+                TextButton(onClick = { showResetDialog = false; resetCollage() }) {
+                    Text(stringResource(R.string.reset_collage), color = Danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) { Text(stringResource(R.string.cancel), color = AccentLight) }
+            }
+        )
+    }
 
     if (showSettings) {
         SettingsDialog(
@@ -340,6 +397,8 @@ fun EditorScreen() {
                     decorations = CollageDecorations(title, stickers.toList()),
                     selectedPhoto = activePhoto,
                     onTapCell = { tapCell(it) },
+                    onDragStart = { clearPhotoSelection() },
+                    onSwapCells = { from, to -> swapCells(from, to); clearPhotoSelection() },
                     onEditTitle = { showTitleDialog = true },
                     customGrid = customGrid.takeIf { layout == CollageType.CUSTOM && tool == Tool.LAYOUT }
                 )
@@ -456,6 +515,12 @@ fun EditorScreen() {
         TopBar(
             canSave = photoCount > 0 && !isSaving && importProgress == null,
             isSaving = isSaving,
+            canReset = !isSaving && importProgress == null,
+            onReset = {
+                // Ask first when there is work that would be lost.
+                if (photos.any { it != null } || title.isActive || stickers.isNotEmpty()) showResetDialog = true
+                else resetCollage()
+            },
             onSettings = { showSettings = true },
             onSave = {
                 val needsPermission = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
@@ -480,7 +545,14 @@ fun EditorScreen() {
 // ─── Bars ────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun TopBar(canSave: Boolean, isSaving: Boolean, onSettings: () -> Unit, onSave: () -> Unit) {
+private fun TopBar(
+    canSave: Boolean,
+    isSaving: Boolean,
+    canReset: Boolean,
+    onReset: () -> Unit,
+    onSettings: () -> Unit,
+    onSave: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -493,8 +565,18 @@ private fun TopBar(canSave: Boolean, isSaving: Boolean, onSettings: () -> Unit, 
             color = White,
             fontSize = 19.sp,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+        TextButton(
+            onClick = onReset,
+            enabled = canReset,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = Subtle, disabledContentColor = Subtle.copy(alpha = 0.4f))
+        ) {
+            Text(stringResource(R.string.reset_collage), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
         IconButton(onClick = onSettings) {
             Icon(SettingsIcon, stringResource(R.string.settings), tint = Subtle, modifier = Modifier.size(24.dp))
         }
@@ -924,7 +1006,7 @@ private fun TextLink(@StringRes label: Int, onClick: () -> Unit) {
 // ─── Live collage preview (same aspect as saved output) ──────────────────────
 
 @Composable
-private fun CollagePreview(
+internal fun CollagePreview(
     cells: List<CellRect>,
     photos: List<PhotoState?>,
     defaultScaleMode: PhotoScaleMode,
@@ -934,6 +1016,8 @@ private fun CollagePreview(
     decorations: CollageDecorations,
     selectedPhoto: Int?,
     onTapCell: (Int) -> Unit,
+    onDragStart: () -> Unit,
+    onSwapCells: (from: Int, to: Int) -> Unit,
     onEditTitle: () -> Unit,
     customGrid: CustomGridState?
 ) {
@@ -958,16 +1042,38 @@ private fun CollagePreview(
             }
         }
 
-        cells.forEachIndexed { i, cell ->
-            val r = cell.toPxIn(regions.photoRect, spacingPx)
+        val rects = cells.map { it.toPxIn(regions.photoRect, spacingPx) }
+        val currentRects by rememberUpdatedState(rects)
+        // The photo being moved to another cell, and where the finger is.
+        var draggedCell by remember { mutableStateOf<Int?>(null) }
+        var dragPosition by remember { mutableStateOf(Offset.Zero) }
+        val dropCell by remember {
+            derivedStateOf { if (draggedCell == null) null else cellAt(currentRects, dragPosition.x, dragPosition.y) }
+        }
+
+        rects.forEachIndexed { i, r ->
             key(i) {
                 CollageCell(
                     photo = photos[i],
                     index = i,
                     defaultScaleMode = defaultScaleMode,
                     cornerRadius = cornerRadius,
-                    isSelected = i == selectedPhoto,
+                    isSelected = i == selectedPhoto || (i == dropCell && i != draggedCell),
+                    isDragged = i == draggedCell,
                     onTap = { onTapCell(i) },
+                    onDrag = { position ->
+                        if (draggedCell == null) onDragStart()
+                        dragPosition = position + Offset(r.left, r.top)
+                        draggedCell = i
+                    },
+                    onDragEnd = { dropped ->
+                        val target = dropCell
+                        draggedCell = null
+                        if (dropped && target != null) {
+                            // Letting go over the same cell selects the photo, like a tap.
+                            if (target == i) onTapCell(i) else onSwapCells(i, target)
+                        }
+                    },
                     modifier = Modifier
                         .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
                         .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
@@ -999,6 +1105,24 @@ private fun CollagePreview(
         }
 
         if (customGrid != null) GridLineHandles(customGrid, regions.photoRect)
+
+        // A smaller copy of the moved photo follows the finger, so the target cell stays visible.
+        val dragged = draggedCell
+        val draggedPhoto = dragged?.let { photos.getOrNull(it) }
+        val draggedRect = dragged?.let { rects.getOrNull(it) }
+        if (draggedPhoto != null && draggedRect != null) {
+            val width = draggedRect.width * DRAG_PREVIEW_SCALE
+            val height = draggedRect.height * DRAG_PREVIEW_SCALE
+            PhotoCell(
+                state = draggedPhoto,
+                scaleMode = draggedPhoto.effectiveMode(defaultScaleMode),
+                cornerRadius = cornerRadius * DRAG_PREVIEW_SCALE,
+                modifier = Modifier
+                    .offset { IntOffset((dragPosition.x - width / 2f).roundToInt(), (dragPosition.y - height / 2f).roundToInt()) }
+                    .size(with(density) { width.toDp() }, with(density) { height.toDp() })
+                    .alpha(0.9f)
+            )
+        }
     }
 }
 
@@ -1060,7 +1184,10 @@ private fun CollageCell(
     defaultScaleMode: PhotoScaleMode,
     cornerRadius: Float,
     isSelected: Boolean,
+    isDragged: Boolean,
     onTap: () -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: (dropped: Boolean) -> Unit,
     modifier: Modifier
 ) {
     val shape = RoundedCornerShape(cornerRadius.dp)
@@ -1075,10 +1202,14 @@ private fun CollageCell(
             contentAlignment = Alignment.Center
         ) {
             Icon(PlusIcon, contentDescription = null, tint = Subtle, modifier = Modifier.size(24.dp))
+            if (isSelected) SelectionOutline(shape)
         }
     } else {
         val label = stringResource(R.string.photo_cell, index + 1)
         val currentOnTap by rememberUpdatedState(onTap)
+        val currentOnDrag by rememberUpdatedState(onDrag)
+        val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+        val haptics = LocalHapticFeedback.current
         Box(
             modifier = modifier
                 .semantics {
@@ -1086,18 +1217,74 @@ private fun CollageCell(
                     onClick { currentOnTap(); true }
                 }
                 .pointerInput(Unit) { detectTapGestures { currentOnTap() } }
+                .pointerInput(Unit) {
+                    detectLongPressDrag(
+                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                        onDrag = { currentOnDrag(it) },
+                        onEnd = { currentOnDragEnd(it) }
+                    )
+                }
         ) {
             PhotoCell(
                 state = photo,
                 scaleMode = photo.effectiveMode(defaultScaleMode),
                 cornerRadius = cornerRadius,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().alpha(if (isDragged) 0.35f else 1f)
             )
-            if (isSelected) {
-                // The first border is drawn on top. Light and dark lines together stay visible on any photo.
-                Box(Modifier.fillMaxSize().border(3.dp, AccentLight, shape).border(5.dp, Dark900, shape))
+            if (isSelected) SelectionOutline(shape)
+        }
+    }
+}
+
+@Composable
+private fun SelectionOutline(shape: Shape) {
+    // The first border is drawn on top. Light and dark lines together stay visible on any photo.
+    Box(Modifier.fillMaxSize().border(3.dp, AccentLight, shape).border(5.dp, Dark900, shape))
+}
+
+/**
+ * Reports a one-finger drag that starts with a long press. Moving earlier or adding a second finger
+ * leaves the gesture to the photo's own pan and zoom.
+ *
+ * Events are read in the initial pass, before the photo sees them, and are consumed after the long press.
+ */
+private suspend fun PointerInputScope.detectLongPressDrag(
+    onLongPress: () -> Unit,
+    onDrag: (Offset) -> Unit,
+    onEnd: (dropped: Boolean) -> Unit
+) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val gaveUp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id }
+            if (event.changes.size > 1 || change == null || !change.pressed ||
+                (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+            ) break
+        }
+        true
+    }
+    if (gaveUp != null) return@awaitEachGesture
+
+    onLongPress()
+    var dropped = false
+    try {
+        onDrag(down.position)
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id }
+            // A consumed release means the system took the gesture over.
+            val cancelled = change == null || change.isConsumed
+            event.changes.forEach { it.consume() }
+            if (cancelled || change == null) break
+            onDrag(change.position)
+            if (!change.pressed) {
+                dropped = true
+                break
             }
         }
+    } finally {
+        onEnd(dropped)
     }
 }
 

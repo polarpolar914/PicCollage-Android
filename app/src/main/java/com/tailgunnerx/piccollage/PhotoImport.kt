@@ -119,3 +119,19 @@ fun decodeSizeFor(photoCount: Int): Int = when {
     photoCount <= 9 -> 1600
     else -> 1200
 }
+
+/** Swaps the contents of slots [a] and [b]. Slots past the end count as empty. */
+fun <T> swapSlots(slots: List<T?>, a: Int, b: Int): List<T?> {
+    val result = slots + List((maxOf(a, b) + 1 - slots.size).coerceAtLeast(0)) { null }
+    return result.mapIndexed { i, item ->
+        when (i) {
+            a -> result[b]
+            b -> result[a]
+            else -> item
+        }
+    }
+}
+
+/** Index of the cell at ([x], [y]), or null between cells and outside the collage. */
+fun cellAt(cells: List<PxRect>, x: Float, y: Float): Int? =
+    cells.indexOfFirst { x >= it.left && x < it.right && y >= it.top && y < it.bottom }.takeIf { it >= 0 }

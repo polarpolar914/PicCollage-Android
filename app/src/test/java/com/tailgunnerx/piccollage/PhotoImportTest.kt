@@ -95,4 +95,26 @@ class PhotoImportTest {
         val plan = planAddPhotos(listOf("a", null), 4, CollageType.GRID_2X2, emptyList())
         assertEquals(PhotoPlan(listOf("a", null), CollageType.GRID_2X2), plan)
     }
+
+    @Test
+    fun swapSlotsExchangesTwoPhotos() {
+        assertEquals(listOf("c", "b", "a"), swapSlots(listOf("a", "b", "c"), 0, 2))
+        assertEquals(listOf("a", "b"), swapSlots(listOf("a", "b"), 1, 1))
+    }
+
+    @Test
+    fun swapSlotsMovesPhotoIntoEmptyCell() {
+        assertEquals(listOf("a", null, "b"), swapSlots(listOf("a", "b", null), 1, 2))
+        // Trailing empty cells are not stored, so the target may be past the end.
+        assertEquals(listOf(null, "b", null, "a"), swapSlots(listOf("a", "b"), 0, 3))
+    }
+
+    @Test
+    fun cellAtFindsTheCellUnderAPoint() {
+        val cells = listOf(PxRect(0f, 0f, 100f, 100f), PxRect(110f, 0f, 210f, 100f))
+        assertEquals(0, cellAt(cells, 50f, 50f))
+        assertEquals(1, cellAt(cells, 110f, 99f))
+        assertEquals(null, cellAt(cells, 105f, 50f))
+        assertEquals(null, cellAt(cells, 50f, -1f))
+    }
 }
