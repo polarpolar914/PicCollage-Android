@@ -1,3 +1,4 @@
+// Modified in 2026 by polarpolar914 for My Collage, a fork of PicCollage for Android. See NOTICE.
 package com.tailgunnerx.piccollage
 
 import androidx.compose.foundation.Canvas
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -87,7 +89,7 @@ fun TitleEditorDialog(
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (isBanner) "Pick Banner Color" else "Pick Text Color",
+                        stringResource(if (isBanner) R.string.title_pick_color else R.string.title_pick_text_color),
                         color = White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -100,7 +102,7 @@ fun TitleEditorDialog(
                             .background(Dark700)
                             .clickable { colorPickerTarget = null },
                         contentAlignment = Alignment.Center
-                    ) { Text("✕", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    ) { Icon(CloseIcon, stringResource(R.string.close), tint = White, modifier = Modifier.size(16.dp)) }
                 }
                 Box(
                     Modifier
@@ -120,10 +122,10 @@ fun TitleEditorDialog(
                     modifier = Modifier
                         .align(Alignment.End)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(AppGradient)
+                        .background(Accent)
                         .clickable { colorPickerTarget = null }
                         .padding(horizontal = 24.dp, vertical = 10.dp)
-                ) { Text("Done", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.done), color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -141,10 +143,10 @@ fun TitleEditorDialog(
         var activeStop by remember { mutableStateOf(0) } // 0 = start color, 1 = end color
         val customGrad = BorderStyle.GradientPattern(listOf(gradC1, gradC2), "Custom", gradDir)
         val dirOptions = listOf(
-            GradientDir.DIAGONAL to "Diagonal",
-            GradientDir.LEFT_RIGHT to "Left → Right",
-            GradientDir.TOP_BOTTOM to "Top → Bottom",
-            GradientDir.RADIAL_CENTER to "Radial"
+            GradientDir.DIAGONAL to stringResource(R.string.gradient_diagonal),
+            GradientDir.LEFT_RIGHT to stringResource(R.string.gradient_lr),
+            GradientDir.TOP_BOTTOM to stringResource(R.string.gradient_tb),
+            GradientDir.RADIAL_CENTER to stringResource(R.string.gradient_radial)
         )
 
         LaunchedEffect(gradC1, gradC2, gradDir) {
@@ -167,7 +169,7 @@ fun TitleEditorDialog(
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Custom Banner Gradient",
+                        stringResource(R.string.title_custom_gradient),
                         color = White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -180,7 +182,7 @@ fun TitleEditorDialog(
                             .background(Dark700)
                             .clickable { showCustomGradientPicker = false },
                         contentAlignment = Alignment.Center
-                    ) { Text("✕", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    ) { Icon(CloseIcon, stringResource(R.string.close), tint = White, modifier = Modifier.size(16.dp)) }
                 }
 
                 Column(
@@ -198,15 +200,15 @@ fun TitleEditorDialog(
                             .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf(0 to Pair("Color 1", gradC1), 1 to Pair("Color 2", gradC2)).forEach { (idx, info) ->
+                        listOf(0 to Pair(stringResource(R.string.gradient_color, 1), gradC1), 1 to Pair(stringResource(R.string.gradient_color, 2), gradC2)).forEach { (idx, info) ->
                             val sel = activeStop == idx
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(42.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) Pink500.copy(alpha = 0.24f) else Dark700)
-                                    .border(1.5.dp, if (sel) Pink500 else Color(0x28FFFFFF), RoundedCornerShape(10.dp))
+                                    .background(if (sel) Accent.copy(alpha = 0.35f) else Dark700)
+                                    .border(1.5.dp, if (sel) AccentLight else Color(0x28FFFFFF), RoundedCornerShape(10.dp))
                                     .clickable { activeStop = idx }
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -241,8 +243,8 @@ fun TitleEditorDialog(
                                             .weight(1f)
                                             .height(40.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (sel) SettingsAccent else Dark700)
-                                            .border(1.dp, if (sel) SettingsAccent else Color(0x28FFFFFF), RoundedCornerShape(10.dp))
+                                            .background(if (sel) Accent else Dark700)
+                                            .border(1.dp, if (sel) Accent else Color(0x28FFFFFF), RoundedCornerShape(10.dp))
                                             .clickable { gradDir = dirVal }
                                             .padding(horizontal = 10.dp),
                                         contentAlignment = Alignment.Center
@@ -275,10 +277,10 @@ fun TitleEditorDialog(
                     modifier = Modifier
                         .align(Alignment.End)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(AppGradient)
+                        .background(Accent)
                         .clickable { showCustomGradientPicker = false }
                         .padding(horizontal = 24.dp, vertical = 10.dp)
-                ) { Text("Done", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.done), color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -303,7 +305,7 @@ fun TitleEditorDialog(
                     .padding(start = 22.dp, end = 14.dp, top = 16.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Title & Banner", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.title_editor), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -311,7 +313,7 @@ fun TitleEditorDialog(
                         .background(Dark700)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
-                ) { Text("✕", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                ) { Icon(CloseIcon, stringResource(R.string.close), tint = White, modifier = Modifier.size(18.dp)) }
             }
 
             Column(
@@ -340,7 +342,7 @@ fun TitleEditorDialog(
                         }
                     }
 
-                    val previewTitle = if (draft.isActive) draft else draft.copy(text = "Your Title Here")
+                    val previewTitle = if (draft.isActive) draft else draft.copy(text = stringResource(R.string.title_sample))
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val density = LocalDensity.current
                         val wPx = constraints.maxWidth.toFloat()
@@ -369,7 +371,7 @@ fun TitleEditorDialog(
                                 .background(Color(0x990D0D14))
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Text("Sample preview", color = Subtle, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.title_sample_badge), color = Subtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -388,8 +390,8 @@ fun TitleEditorDialog(
                         minLines = 1,
                         maxLines = 3,
                         isError = emptyTitleError,
-                        label = { Text("Title Text", fontSize = 12.sp) },
-                        placeholder = { Text("Type title (Enter for new line)...", color = Subtle, fontSize = 14.sp) },
+                        label = { Text(stringResource(R.string.title_text), fontSize = 12.sp) },
+                        placeholder = { Text(stringResource(R.string.title_placeholder), color = Subtle, fontSize = 14.sp) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
                                 Text("${draft.text.length}/80", color = Subtle, fontSize = 10.sp)
@@ -406,13 +408,13 @@ fun TitleEditorDialog(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = White,
                             unfocusedTextColor = White,
-                            focusedLabelColor = Pink500,
+                            focusedLabelColor = AccentLight,
                             unfocusedLabelColor = Subtle,
-                            errorLabelColor = Color(0xFFFF6B8B),
-                            focusedBorderColor = Pink500,
+                            errorLabelColor = Danger,
+                            focusedBorderColor = AccentLight,
                             unfocusedBorderColor = Surface,
-                            errorBorderColor = Color(0xFFFF6B8B),
-                            cursorColor = Pink500
+                            errorBorderColor = Danger,
+                            cursorColor = AccentLight
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -421,23 +423,23 @@ fun TitleEditorDialog(
 
                     if (emptyTitleError) {
                         Text(
-                            "Enter title text above to add it to your collage.",
-                            color = Color(0xFFFF6B8B),
-                            fontSize = 11.sp,
+                            stringResource(R.string.title_empty),
+                            color = Danger,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
                     } else if (overflow) {
                         Text(
-                            "Title is long — shorten slightly or pick Small so it doesn't clip.",
-                            color = Color(0xFFFFB74D),
-                            fontSize = 11.sp
+                            stringResource(R.string.title_overflow),
+                            color = PrimaryAction,
+                            fontSize = 12.sp
                         )
                     }
                 }
 
                 // Visual Banner Style gallery
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Banner Style", color = Subtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.title_style), color = Subtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(BannerStyle.entries) { style ->
                             val sel = draft.style == style
@@ -445,8 +447,8 @@ fun TitleEditorDialog(
                                 modifier = Modifier
                                     .width(94.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (sel) Pink500.copy(alpha = 0.22f) else Dark700)
-                                    .border(2.dp, if (sel) Pink500 else Color(0x22FFFFFF), RoundedCornerShape(14.dp))
+                                    .background(if (sel) Accent.copy(alpha = 0.35f) else Dark700)
+                                    .border(2.dp, if (sel) AccentLight else Color(0x22FFFFFF), RoundedCornerShape(14.dp))
                                     .clickable { draft = draft.copy(style = style) }
                                     .padding(6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -468,9 +470,9 @@ fun TitleEditorDialog(
                                 }
                                 Spacer(Modifier.height(5.dp))
                                 Text(
-                                    style.label,
+                                    stringResource(style.labelRes),
                                     color = if (sel) White else Subtle,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
@@ -480,7 +482,7 @@ fun TitleEditorDialog(
 
                 // Font & Size
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Font & Size", color = Subtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.title_font), color = Subtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         TitleFont.entries.forEach { f ->
                             val sel = draft.font == f
@@ -495,12 +497,12 @@ fun TitleEditorDialog(
                                     .weight(1f)
                                     .height(36.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) Pink500 else Dark700)
+                                    .background(if (sel) Accent else Dark700)
                                     .clickable { draft = draft.copy(font = f) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    f.label,
+                                    stringResource(f.labelRes),
                                     color = White,
                                     fontSize = 12.sp,
                                     fontFamily = ff,
@@ -518,11 +520,11 @@ fun TitleEditorDialog(
                                     .weight(1f)
                                     .height(38.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) SettingsAccent else Dark700)
+                                    .background(if (sel) Accent else Dark700)
                                     .clickable { draft = draft.copy(size = sz) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(sz.label, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(stringResource(sz.labelRes), color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -531,7 +533,7 @@ fun TitleEditorDialog(
                 // Banner Color & Banner Gradient
                 if (draft.style != BannerStyle.PLAIN) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Banner Color", color = Subtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.title_color), color = Subtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val isCustomBanner = draft.bannerGradient == null && !BannerPalette.contains(draft.bannerColor)
                             item {
@@ -560,22 +562,19 @@ fun TitleEditorDialog(
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Banner Gradient", color = Subtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            val activeGrad = draft.bannerGradient
-                            if (activeGrad != null) {
-                                Text(" · ${activeGrad.label}", color = Pink500, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            }
+                            Text(stringResource(R.string.title_gradient), color = Subtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val isCustomGradient = draft.bannerGradient != null && !GradientPatterns.contains(draft.bannerGradient)
                             item {
+                                val customLabel = stringResource(R.string.title_custom_gradient)
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .background(Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)))
                                         .border(2.5.dp, if (isCustomGradient) White else Color(0x44FFFFFF), CircleShape)
-                                        .semantics { contentDescription = "Custom banner gradient" }
+                                        .semantics { contentDescription = customLabel }
                                         .clickable { showCustomGradientPicker = true },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -599,7 +598,7 @@ fun TitleEditorDialog(
 
                 // Text Color
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Text Color", color = Subtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.title_text_color), color = Subtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         val isCustomText = !TitleTextPalette.contains(draft.textColor)
                         item {
@@ -608,7 +607,7 @@ fun TitleEditorDialog(
                                     .size(34.dp)
                                     .clip(CircleShape)
                                     .background(Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)))
-                                    .border(2.5.dp, if (isCustomText) Pink500 else Color(0x44FFFFFF), CircleShape)
+                                    .border(2.5.dp, if (isCustomText) AccentLight else Color(0x44FFFFFF), CircleShape)
                                     .clickable { colorPickerTarget = 1 }
                             )
                         }
@@ -619,7 +618,7 @@ fun TitleEditorDialog(
                                     .size(34.dp)
                                     .clip(CircleShape)
                                     .background(col)
-                                    .border(2.5.dp, if (sel) Pink500 else Color(0x44FFFFFF), CircleShape)
+                                    .border(2.5.dp, if (sel) AccentLight else Color(0x44FFFFFF), CircleShape)
                                     .clickable { draft = draft.copy(textColor = col) }
                             )
                         }
@@ -637,24 +636,24 @@ fun TitleEditorDialog(
             ) {
                 if (initialTitle.isActive) {
                     TextButton(onClick = { onApply(draft.copy(text = "")) }) {
-                        Text("Remove", color = Color(0xFFFF6B6B), fontSize = 13.sp)
+                        Text(stringResource(R.string.remove), color = Danger, fontSize = 13.sp)
                     }
                 } else {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = Subtle, fontSize = 13.sp)
+                        Text(stringResource(R.string.cancel), color = Subtle, fontSize = 13.sp)
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 if (initialTitle.isActive) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = Subtle, fontSize = 13.sp)
+                        Text(stringResource(R.string.cancel), color = Subtle, fontSize = 13.sp)
                     }
                     Spacer(Modifier.width(4.dp))
                 }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .background(AppGradient)
+                        .background(Accent)
                         .clickable {
                             if (draft.isActive || initialTitle.isActive) {
                                 onApply(draft)
@@ -664,22 +663,18 @@ fun TitleEditorDialog(
                             }
                         }
                         .padding(horizontal = 26.dp, vertical = 12.dp)
-                ) { Text("Apply Title", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.title_apply), color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
 }
 
-/**
- * Compact inline sticker & emoji picker rendered directly beneath the collage preview so the user
- * sees the preview and picker together without scrolling.
- */
+/** Sticker & emoji picker shown in the panel under the collage. */
 @Composable
 fun InlineStickerBar(
     stickers: List<StickerItem>,
     onAddSticker: (StickerContent) -> Unit,
-    onClearStickers: () -> Unit,
-    onClose: () -> Unit
+    onClearStickers: () -> Unit
 ) {
     var showCustomEmojiDialog by remember { mutableStateOf(false) }
     var customEmojiText by remember { mutableStateOf("") }
@@ -689,17 +684,17 @@ fun InlineStickerBar(
         AlertDialog(
             onDismissRequest = { showCustomEmojiDialog = false },
             containerColor = Dark800,
-            title = { Text("Add Custom Emoji or Text", color = White) },
+            title = { Text(stringResource(R.string.sticker_custom), color = White, fontSize = 18.sp) },
             text = {
                 OutlinedTextField(
                     value = customEmojiText,
                     onValueChange = { if (it.length <= 8) customEmojiText = it },
                     singleLine = true,
-                    placeholder = { Text("Type an emoji from keyboard", color = Subtle) },
+                    placeholder = { Text(stringResource(R.string.sticker_custom_hint), color = Subtle) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = White,
                         unfocusedTextColor = White,
-                        focusedBorderColor = Pink500,
+                        focusedBorderColor = AccentLight,
                         unfocusedBorderColor = Surface
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -715,67 +710,50 @@ fun InlineStickerBar(
                             showCustomEmojiDialog = false
                         }
                     }
-                ) { Text("Add", color = Pink500) }
+                ) { Text(stringResource(R.string.add), color = AccentLight) }
             },
             dismissButton = {
                 TextButton(onClick = { showCustomEmojiDialog = false }) {
-                    Text("Cancel", color = Subtle)
+                    Text(stringResource(R.string.cancel), color = Subtle)
                 }
             }
         )
     }
 
-    Column(
-        modifier = Modifier
-            .padding(horizontal = 20.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Dark700)
-            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Tap to add · Drag on collage", color = Subtle, fontSize = 11.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (stickers.isNotEmpty()) {
-                    Text(
-                        "Clear all",
-                        color = Color(0xFFFF6B6B),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onClearStickers)
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                    )
-                }
-                Box(
+            Text(stringResource(R.string.sticker_hint), color = Subtle, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            if (stickers.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.sticker_clear),
+                    color = Danger,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Surface)
-                        .clickable(onClick = onClose)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) { Text("Hide", color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onClearStickers)
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                )
             }
         }
 
         // Local vector stickers
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(LocalVectorStickers) { art ->
-                Column(
+                val label = stringResource(art.labelRes)
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Dark800)
-                        .clickable { onAddSticker(art) }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Dark700)
+                        .semantics { contentDescription = label }
+                        .clickable { onAddSticker(art) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Canvas(Modifier.size(26.dp)) {
+                    Canvas(Modifier.size(32.dp)) {
                         drawIntoCanvas { c ->
                             c.nativeCanvas.save()
                             c.nativeCanvas.translate(size.width / 2f, size.height / 2f)
@@ -783,35 +761,36 @@ fun InlineStickerBar(
                             c.nativeCanvas.restore()
                         }
                     }
-                    Text(art.label, color = Subtle, fontSize = 9.sp)
                 }
             }
         }
 
         // System-supported emoji stickers + Custom
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
+                val label = stringResource(R.string.sticker_custom)
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Surface)
+                        .semantics { contentDescription = label }
                         .clickable { showCustomEmojiDialog = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("＋", color = Pink500, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Icon(PlusIcon, contentDescription = null, tint = White, modifier = Modifier.size(22.dp))
                 }
             }
             items(supportedEmojis) { glyph ->
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Dark800)
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Dark700)
                         .clickable { onAddSticker(StickerContent.Emoji(glyph)) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(glyph, fontSize = 20.sp)
+                    Text(glyph, fontSize = 24.sp)
                 }
             }
         }
@@ -833,9 +812,7 @@ fun StickerCanvasOverlay(
     onSelect: (Long?) -> Unit,
     onUpdateSticker: (Long, (StickerItem) -> StickerItem) -> Unit,
     onBringToFront: (Long) -> Unit,
-    onDelete: (Long) -> Unit,
-    onGestureActiveChange: (Boolean) -> Unit,
-    onDone: () -> Unit
+    onDelete: (Long) -> Unit
 ) {
     val density = LocalDensity.current
     val pw = photoRect.width.coerceAtLeast(1f)
@@ -848,8 +825,6 @@ fun StickerCanvasOverlay(
     val currentSelectedId by rememberUpdatedState(selectedId)
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentOnUpdate by rememberUpdatedState(onUpdateSticker)
-    val currentOnGestureActive by rememberUpdatedState(onGestureActiveChange)
-    val currentOnDone by rememberUpdatedState(onDone)
 
     fun boxSizeFor(s: StickerItem): Float =
         maxOf(with(density) { 48.dp.toPx() }, s.sizeFraction * baseSide * 1.12f)
@@ -879,8 +854,6 @@ fun StickerCanvasOverlay(
                         val hy = cy + bSize / 2f
                         if (hypot(down.position.x - hx, down.position.y - hy) <= handleRadius) {
                             down.consume()
-                            currentOnGestureActive(true)
-                            try {
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val chPtr = event.changes.firstOrNull { it.id == down.id }
@@ -908,9 +881,6 @@ fun StickerCanvasOverlay(
                                     }
                                     if (event.changes.none { it.pressed }) break
                                 }
-                            } finally {
-                                currentOnGestureActive(false)
-                            }
                             return@awaitEachGesture
                         }
                     }
@@ -926,8 +896,6 @@ fun StickerCanvasOverlay(
                     if (hit != null) {
                         var pastSlop = false
                         var totalMove = 0f
-                        var lockSignaled = false
-                        try {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val anyPressed = event.changes.any { it.pressed }
@@ -939,8 +907,6 @@ fun StickerCanvasOverlay(
                                 if (!pastSlop && (totalMove > slop || kotlin.math.abs(zoom - 1f) > 0.02f || kotlin.math.abs(rot) > 1f)) {
                                     pastSlop = true
                                     if (currentSelectedId != hit.id) currentOnSelect(hit.id)
-                                    currentOnGestureActive(true)
-                                    lockSignaled = true
                                 }
 
                                 if (pastSlop && (pan != Offset.Zero || zoom != 1f || rot != 0f)) {
@@ -964,11 +930,8 @@ fun StickerCanvasOverlay(
                                 }
                                 if (!anyPressed) break
                             }
-                        } finally {
-                            if (lockSignaled) currentOnGestureActive(false)
-                        }
                     } else {
-                        // 3) Empty space tap: deselect or exit sticker mode; ignore drags so scroll still works
+                        // 3) Empty space tap: deselect
                         var totalMove = 0f
                         while (true) {
                             val event = awaitPointerEvent()
@@ -978,8 +941,7 @@ fun StickerCanvasOverlay(
                             }
                             if (event.changes.none { it.pressed }) {
                                 if (totalMove <= slop && event.changes.none { it.isConsumed }) {
-                                    if (currentSelectedId != null) currentOnSelect(null)
-                                    else currentOnDone()
+                                    currentOnSelect(null)
                                 }
                                 break
                             }
@@ -1043,11 +1005,11 @@ fun StickerCanvasOverlay(
                     }
                     .size(26.dp)
                     .clip(CircleShape)
-                    .background(Pink500)
+                    .background(Color(0xFFC62828))
                     .border(1.5.dp, White, CircleShape)
                     .clickable { onDelete(selected.id) },
                 contentAlignment = Alignment.Center
-            ) { Text("✕", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            ) { Text("✕", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
 
             // Bottom-right: 1-finger Resize & Rotate handle ⤡ (handled by parent pointerInput)
             Box(
@@ -1060,23 +1022,10 @@ fun StickerCanvasOverlay(
                     }
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(SettingsAccent)
+                    .background(Accent)
                     .border(1.5.dp, White, CircleShape),
                 contentAlignment = Alignment.Center
             ) { Text("⤡", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-        }
-
-        // Quick Done pill in bottom-right of photo area
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(8.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Pink500)
-                .clickable(onClick = onDone)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-            Text("Done", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -1,3 +1,4 @@
+// Modified in 2026 by polarpolar914 for My Collage, a fork of PicCollage for Android. See NOTICE.
 package com.tailgunnerx.piccollage
 
 import android.graphics.Bitmap
@@ -28,41 +29,43 @@ class TitleDecorationInstrumentedTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
+    /** Text in the language the device uses. */
+    private fun text(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+
     @Test
     fun titleWorkflowCustomGradientBoxesAndRenderInPreview() {
-        // Open Title & Banner studio
-        rule.onNodeWithText("+ Title").performScrollTo().performClick()
-        rule.onNodeWithText("Title & Banner").assertIsDisplayed()
+        // Open the title editor
+        rule.onNodeWithText(text(R.string.tool_title)).performClick()
+        rule.onNodeWithText(text(R.string.title_style)).assertIsDisplayed()
 
         // Trying to apply blank text keeps dialog open and prompts user
-        rule.onNodeWithText("Apply Title").performClick()
-        rule.onNodeWithText("Enter title text above to add it to your collage.").assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.title_apply)).performClick()
+        rule.onNodeWithText(text(R.string.title_empty)).assertIsDisplayed()
 
         // Open Custom Banner Gradient dialog from the far-left '+' button
-        rule.onNodeWithContentDescription("Custom banner gradient").performScrollTo().performClick()
-        rule.onNodeWithText("Custom Banner Gradient").assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.title_custom_gradient)).performScrollTo().performClick()
+        rule.onNodeWithText(text(R.string.title_custom_gradient)).assertIsDisplayed()
 
         // All 4 direction boxes should align evenly with matching dimensions (no wrapped tall chips)
-        val diagBounds = rule.onNodeWithText("Diagonal").getUnclippedBoundsInRoot()
-        val lrBounds = rule.onNodeWithText("Left → Right").getUnclippedBoundsInRoot()
-        val tbBounds = rule.onNodeWithText("Top → Bottom").getUnclippedBoundsInRoot()
-        val radBounds = rule.onNodeWithText("Radial").getUnclippedBoundsInRoot()
+        val diagBounds = rule.onNodeWithText(text(R.string.gradient_diagonal)).getUnclippedBoundsInRoot()
+        val lrBounds = rule.onNodeWithText(text(R.string.gradient_lr)).getUnclippedBoundsInRoot()
+        val tbBounds = rule.onNodeWithText(text(R.string.gradient_tb)).getUnclippedBoundsInRoot()
+        val radBounds = rule.onNodeWithText(text(R.string.gradient_radial)).getUnclippedBoundsInRoot()
 
         val heights = listOf(diagBounds.height.value, lrBounds.height.value, tbBounds.height.value, radBounds.height.value)
         assertTrue("Direction box heights drifted: $heights", (heights.maxOrNull()!! - heights.minOrNull()!!) <= 2f)
         val widths = listOf(diagBounds.width.value, lrBounds.width.value, tbBounds.width.value, radBounds.width.value)
         assertTrue("Direction box widths drifted: $widths", (widths.maxOrNull()!! - widths.minOrNull()!!) <= 16f)
 
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText(text(R.string.done)).performClick()
 
         // Pick a 3D banner style, enter title text, and apply to collage preview
-        rule.onNodeWithText("3D Ribbon").performScrollTo().performClick()
+        rule.onNodeWithText(text(R.string.banner_ribbon)).performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("Summer Fun")
-        rule.onNodeWithText("Apply Title").performClick()
+        rule.onNodeWithText(text(R.string.title_apply)).performClick()
 
         // Confirm applied title banner exists in CollagePreview ("the building box")
-        rule.onNodeWithContentDescription("Title banner: Summer Fun").assertIsDisplayed()
-        rule.onNodeWithText("✎ Title").assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.title_banner_desc, "Summer Fun")).assertIsDisplayed()
     }
 
     @Test

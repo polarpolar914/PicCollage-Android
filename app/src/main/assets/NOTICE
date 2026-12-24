@@ -1,0 +1,22 @@
+My Collage
+Copyright 2026 polarpolar914
+
+This app is a modified version of "PicCollage for Android"
+(https://github.com/tailgunnerx/PicCollage-Android), version 1.4.
+Copyright 2026 tailgunnerx
+Licensed under the Apache License, Version 2.0.
+
+It is an independent fork. It is not made or endorsed by tailgunnerx, and it
+is not related to the "PicCollage" app by Cardinal Blue Software, Inc.
+
+Changes from the original:
+- New app name, application ID and icon.
+- Source files that were changed say so in a comment at the top. The commit
+  history lists every change.
+
+The app also includes these libraries, licensed under the Apache License,
+Version 2.0:
+- AndroidX and Jetpack Compose, Copyright The Android Open Source Project
+- Kotlin standard library and kotlinx.coroutines, Copyright JetBrains s.r.o.
+  and contributors
+- Guava ListenableFuture, Copyright The Guava Authors

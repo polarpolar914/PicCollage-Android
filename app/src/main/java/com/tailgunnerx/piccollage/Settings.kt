@@ -1,3 +1,4 @@
+// Modified in 2026 by polarpolar914 for My Collage, a fork of PicCollage for Android. See NOTICE.
 package com.tailgunnerx.piccollage
 
 import android.content.Context
@@ -22,6 +23,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
@@ -31,11 +35,23 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.roundToInt
 
-const val GITHUB_URL = "https://github.com/tailgunnerx/PicCollage-Android"
+const val GITHUB_URL = "https://github.com/polarpolar914/PicCollage-Android"
+const val ORIGINAL_GITHUB_URL = "https://github.com/tailgunnerx/PicCollage-Android"
 
 data class ChangelogEntry(val version: String, val date: String, val notes: String)
 
 val CHANGELOG = listOf(
+    ChangelogEntry(
+        version = "1.5",
+        date = "2026-12-24",
+        notes = "• First release of My Collage, a fork of PicCollage for Android by tailgunnerx. Versions 1.0 to 1.4 below are the original project's releases\n" +
+            "• Added Add photos: pick up to 25 photos at once and get a matching layout\n" +
+            "• Added Auto layout: rows that fit any number of photos with little or no cropping\n" +
+            "• New editor: the collage always stays in view, tools sit at the bottom, and tapping a photo shows its actions\n" +
+            "• Added Swap and Replace for photos\n" +
+            "• Added Korean\n" +
+            "• Removed the photo library permission. The system photo picker does not need it"
+    ),
     ChangelogEntry(
         version = "1.4",
         date = "2026-12-12",
@@ -103,8 +119,7 @@ data class AppSettings(
     val scaleMode: PhotoScaleMode = PhotoScaleMode.FILL,
     /** Photo corner radius in preview dp. 0 = square corners. */
     val cornerRadius: Float = 0f,
-    val quality: ExportQuality = ExportQuality.STANDARD,
-    val showEmojis: Boolean = true
+    val quality: ExportQuality = ExportQuality.STANDARD
 ) {
     /** width / height, clamped to a sane range. */
     fun effectiveRatio(autoRatio: Float = 1f): Float {
@@ -116,12 +131,6 @@ data class AppSettings(
         return r.coerceIn(0.25f, 4f)
     }
 
-    val ratioLabel: String
-        get() = when (aspect) {
-            AspectRatioOption.CUSTOM -> "$customW:$customH"
-            else -> aspect.ratioLabel
-        }
-
     fun outputSize(q: ExportQuality = quality, autoRatio: Float = 1f): IntSize {
         val r = effectiveRatio(autoRatio)
         val short = q.shortSide
@@ -130,9 +139,6 @@ data class AppSettings(
         val rawH = if (r >= 1f) short else (short / r).roundToInt()
         return IntSize((rawW + 1) and -2, (rawH + 1) and -2)
     }
-
-    /** Prefixes [text] with [emoji] only if the user wants emojis in the UI. */
-    fun e(emoji: String, text: String) = if (showEmojis) "$emoji  $text" else text
 
     companion object {
         const val CUSTOM_MAX = 20
@@ -154,8 +160,7 @@ object SettingsStore {
             customH = p.getInt("customH", d.customH).coerceIn(1, AppSettings.CUSTOM_MAX),
             scaleMode = enumOrDefault(p.getString("scaleMode", null), d.scaleMode),
             cornerRadius = p.getFloat("cornerRadius", d.cornerRadius).coerceIn(0f, AppSettings.CORNER_MAX),
-            quality = enumOrDefault(p.getString("quality", null), d.quality),
-            showEmojis = p.getBoolean("showEmojis", d.showEmojis)
+            quality = enumOrDefault(p.getString("quality", null), d.quality)
         )
     }
 
@@ -167,7 +172,6 @@ object SettingsStore {
             .putString("scaleMode", s.scaleMode.name)
             .putFloat("cornerRadius", s.cornerRadius)
             .putString("quality", s.quality.name)
-            .putBoolean("showEmojis", s.showEmojis)
             .apply()
     }
 
@@ -196,7 +200,6 @@ object SettingsStore {
 
 // ─── Settings window ─────────────────────────────────────────────────────────
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsDialog(
     settings: AppSettings,
@@ -206,6 +209,7 @@ fun SettingsDialog(
 ) {
     val context = LocalContext.current
     var showChangelog by remember { mutableStateOf(false) }
+    var showLicenses by remember { mutableStateOf(false) }
     val versionName = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             .getOrNull() ?: CHANGELOG.first().version
@@ -213,6 +217,9 @@ fun SettingsDialog(
 
     if (showChangelog) {
         ChangelogDialog(onBack = { showChangelog = false })
+    }
+    if (showLicenses) {
+        LicensesDialog(onBack = { showLicenses = false })
     }
 
     Dialog(
@@ -234,7 +241,7 @@ fun SettingsDialog(
                     .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Settings", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.settings), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -242,7 +249,7 @@ fun SettingsDialog(
                         .background(Dark700)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
-                ) { Text("✕", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                ) { Icon(CloseIcon, stringResource(R.string.close), tint = White, modifier = Modifier.size(18.dp)) }
             }
 
             Column(
@@ -251,61 +258,13 @@ fun SettingsDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
             ) {
-                // ── Canvas shape ─────────────────────────────────────────────
-                SectionTitle("Canvas shape", "Aspect ratio of the preview and the saved image")
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    AspectRatioOption.entries.forEach { opt ->
-                        val r = settings.copy(aspect = opt).effectiveRatio(autoRatio)
-                        AspectChip(
-                            label = opt.label,
-                            ratioLabel = if (opt == AspectRatioOption.CUSTOM) "${settings.customW}:${settings.customH}" else opt.ratioLabel,
-                            ratio = r,
-                            selected = settings.aspect == opt,
-                            onClick = { onChange(settings.copy(aspect = opt)) }
-                        )
-                    }
-                }
-                if (settings.aspect == AspectRatioOption.CUSTOM) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Dark700)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Stepper(
-                            label = "Width",
-                            value = settings.customW,
-                            onMinus = { onChange(settings.copy(customW = settings.customW - 1)) },
-                            onPlus = { onChange(settings.copy(customW = settings.customW + 1)) },
-                            minusEnabled = settings.customW > 1,
-                            plusEnabled = settings.customW < AppSettings.CUSTOM_MAX
-                        )
-                        Stepper(
-                            label = "Height",
-                            value = settings.customH,
-                            onMinus = { onChange(settings.copy(customH = settings.customH - 1)) },
-                            onPlus = { onChange(settings.copy(customH = settings.customH + 1)) },
-                            minusEnabled = settings.customH > 1,
-                            plusEnabled = settings.customH < AppSettings.CUSTOM_MAX
-                        )
-                    }
-                }
-
                 // ── Photo scaling (Fill vs Fit) ──────────────────────────────
-                SectionTitle("Photo scaling", "Fill crops edge-to-edge · Fit shows the entire image")
+                SectionTitle(stringResource(R.string.scaling), stringResource(R.string.scaling_note))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     PhotoScaleMode.entries.forEach { mode ->
                         OptionCard(
-                            title = mode.label,
-                            subtitle = mode.subtitle,
+                            title = stringResource(if (mode == PhotoScaleMode.FILL) R.string.scaling_fill else R.string.scaling_fit),
+                            subtitle = stringResource(if (mode == PhotoScaleMode.FILL) R.string.scaling_fill_note else R.string.scaling_fit_note),
                             selected = settings.scaleMode == mode,
                             onClick = { onChange(settings.copy(scaleMode = mode)) },
                             modifier = Modifier.weight(1f)
@@ -313,35 +272,13 @@ fun SettingsDialog(
                     }
                 }
 
-                // ── Corners ──────────────────────────────────────────────────
-                SectionTitle("Photo corners", "Set to 0 for square corners")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(36.dp)) {
-                        val rr = (settings.cornerRadius / AppSettings.CORNER_MAX) * size.minDimension / 2f
-                        drawRoundRect(color = Pink500, cornerRadius = CornerRadius(rr, rr))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Slider(
-                        value = settings.cornerRadius,
-                        onValueChange = { onChange(settings.copy(cornerRadius = it)) },
-                        valueRange = 0f..AppSettings.CORNER_MAX,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(thumbColor = Pink500, activeTrackColor = Pink500, inactiveTrackColor = Surface)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (settings.cornerRadius < 0.5f) "Square" else "${settings.cornerRadius.roundToInt()}",
-                        color = White, fontSize = 13.sp, modifier = Modifier.widthIn(min = 48.dp), textAlign = TextAlign.End
-                    )
-                }
-
                 // ── Export ───────────────────────────────────────────────────
-                SectionTitle("Export resolution", "Size of the saved JPEG")
+                SectionTitle(stringResource(R.string.export_size), stringResource(R.string.export_note))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ExportQuality.entries.forEach { q ->
                         val sz = settings.outputSize(q, autoRatio)
                         OptionCard(
-                            title = q.label,
+                            title = stringResource(q.labelRes),
                             subtitle = "${sz.width}×${sz.height}",
                             selected = settings.quality == q,
                             onClick = { onChange(settings.copy(quality = q)) },
@@ -350,36 +287,8 @@ fun SettingsDialog(
                     }
                 }
 
-                // ── Interface ────────────────────────────────────────────────
-                SectionTitle("Interface", null)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Dark700)
-                        .clickable { onChange(settings.copy(showEmojis = !settings.showEmojis)) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Show emojis", color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("Decorative emojis on buttons and messages", color = Subtle, fontSize = 11.sp)
-                    }
-                    Switch(
-                        checked = settings.showEmojis,
-                        onCheckedChange = { onChange(settings.copy(showEmojis = it)) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = White,
-                            checkedTrackColor = Pink500,
-                            uncheckedThumbColor = Subtle,
-                            uncheckedTrackColor = Surface,
-                            uncheckedBorderColor = Subtle
-                        )
-                    )
-                }
-
                 // ── About ────────────────────────────────────────────────────
-                SectionTitle("About", null)
+                SectionTitle(stringResource(R.string.about), null)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -387,17 +296,17 @@ fun SettingsDialog(
                         .background(Dark700)
                 ) {
                     AboutRow(
-                        title = "Changelog",
-                        subtitle = "View release notes & version history (v$versionName)",
+                        title = stringResource(R.string.changelog),
+                        subtitle = stringResource(R.string.version, versionName),
                         onClick = { showChangelog = true }
                     ) {
-                        Text("View", color = SettingsAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.view), color = AccentLight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                     HorizontalDivider(color = Color(0x22FFFFFF), modifier = Modifier.padding(horizontal = 14.dp))
                     AboutRow(
-                        title = "GitHub Repository",
+                        title = stringResource(R.string.source_code),
                         subtitle = GITHUB_URL.removePrefix("https://"),
-                        subtitleColor = SettingsAccent,
+                        subtitleColor = AccentLight,
                         onClick = {
                             onDismiss()
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
@@ -405,10 +314,35 @@ fun SettingsDialog(
                     ) {
                         Icon(
                             imageVector = OpenInNewIcon,
-                            contentDescription = "Open GitHub Repository",
-                            tint = SettingsAccent,
+                            contentDescription = null,
+                            tint = AccentLight,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                    HorizontalDivider(color = Color(0x22FFFFFF), modifier = Modifier.padding(horizontal = 14.dp))
+                    AboutRow(
+                        title = stringResource(R.string.based_on),
+                        subtitle = ORIGINAL_GITHUB_URL.removePrefix("https://"),
+                        subtitleColor = AccentLight,
+                        onClick = {
+                            onDismiss()
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ORIGINAL_GITHUB_URL)))
+                        }
+                    ) {
+                        Icon(
+                            imageVector = OpenInNewIcon,
+                            contentDescription = null,
+                            tint = AccentLight,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    HorizontalDivider(color = Color(0x22FFFFFF), modifier = Modifier.padding(horizontal = 14.dp))
+                    AboutRow(
+                        title = stringResource(R.string.licenses),
+                        subtitle = stringResource(R.string.licenses_note),
+                        onClick = { showLicenses = true }
+                    ) {
+                        Text(stringResource(R.string.view), color = AccentLight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -422,16 +356,16 @@ fun SettingsDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = { onChange(AppSettings()) }) {
-                    Text("Reset to defaults", color = Subtle, fontSize = 13.sp)
+                    Text(stringResource(R.string.reset), color = Subtle, fontSize = 13.sp)
                 }
                 Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(AppGradient)
+                        .background(Accent)
                         .clickable(onClick = onDismiss)
                         .padding(horizontal = 28.dp, vertical = 12.dp)
-                ) { Text("Done", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.done), color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -441,17 +375,17 @@ fun SettingsDialog(
 private fun SectionTitle(title: String, subtitle: String?) {
     Spacer(Modifier.height(18.dp))
     Text(title, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    if (subtitle != null) Text(subtitle, color = Subtle, fontSize = 11.sp)
+    if (subtitle != null) Text(subtitle, color = Subtle, fontSize = 12.sp)
     Spacer(Modifier.height(10.dp))
 }
 
 @Composable
-private fun AspectChip(label: String, ratioLabel: String, ratio: Float, selected: Boolean, onClick: () -> Unit) {
+fun AspectChip(label: String, ratioLabel: String, ratio: Float, selected: Boolean, onClick: () -> Unit) {
     Column(
         modifier = Modifier
-            .width(66.dp)
+            .width(76.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Pink500 else Dark700)
+            .background(if (selected) Accent else Dark700)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -461,15 +395,15 @@ private fun AspectChip(label: String, ratioLabel: String, ratio: Float, selected
             val w = if (ratio >= 1f) maxSide else maxSide * ratio
             val h = if (ratio >= 1f) maxSide / ratio else maxSide
             drawRoundRect(
-                color = if (selected) White else Color(0xFF5A5A7A),
+                color = if (selected) White else Subtle.copy(alpha = 0.55f),
                 topLeft = Offset((size.width - w) / 2f, (size.height - h) / 2f),
                 size = Size(w, h),
                 cornerRadius = CornerRadius(3.dp.toPx())
             )
         }
         Spacer(Modifier.height(4.dp))
-        Text(ratioLabel, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = if (selected) White else Subtle, fontSize = 9.sp)
+        Text(ratioLabel, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = if (selected) White else Subtle, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
     }
 }
 
@@ -478,13 +412,13 @@ private fun OptionCard(title: String, subtitle: String, selected: Boolean, onCli
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Pink500 else Dark700)
+            .background(if (selected) Accent else Dark700)
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = if (selected) White else Subtle, fontSize = 10.sp)
+        Text(subtitle, color = if (selected) White else Subtle, fontSize = 12.sp)
     }
 }
 
@@ -506,7 +440,7 @@ private fun AboutRow(
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(text = title, color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(text = subtitle, color = subtitleColor, fontSize = 11.sp)
+            Text(text = subtitle, color = subtitleColor, fontSize = 12.sp)
         }
         trailing()
     }
@@ -520,7 +454,7 @@ fun ChangelogDialog(onBack: () -> Unit) {
         titleContentColor = White,
         textContentColor = Subtle,
         title = {
-            Text("Changelog", style = MaterialTheme.typography.titleLarge, color = White)
+            Text(stringResource(R.string.changelog), style = MaterialTheme.typography.titleLarge, color = White)
         },
         text = {
             Column(
@@ -547,7 +481,7 @@ fun ChangelogDialog(onBack: () -> Unit) {
                             Text(
                                 text = entry.date,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (index == 0) SettingsAccent else Subtle
+                                color = if (index == 0) AccentLight else Subtle
                             )
                         }
                         Text(
@@ -561,8 +495,37 @@ fun ChangelogDialog(onBack: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = onBack) {
-                Text("Back", color = SettingsAccent)
+                Text(stringResource(R.string.back), color = AccentLight)
             }
+        }
+    )
+}
+
+/** Shows the NOTICE and LICENSE files that ship inside the app. */
+@Composable
+fun LicensesDialog(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val text = remember {
+        listOf("NOTICE", "LICENSE").joinToString("\n\n") { name ->
+            context.assets.open(name).bufferedReader().use { it.readText().trim('\n') }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onBack,
+        containerColor = Dark800,
+        titleContentColor = White,
+        textContentColor = Subtle,
+        title = { Text(stringResource(R.string.licenses), style = MaterialTheme.typography.titleLarge, color = White) },
+        text = {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = Subtle,
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onBack) { Text(stringResource(R.string.back), color = AccentLight) }
         }
     )
 }
@@ -581,7 +544,7 @@ fun Stepper(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Subtle, fontSize = 12.sp)
         Spacer(Modifier.width(8.dp))
-        StepButton("−", minusEnabled, onMinus)
+        StepButton("−", stringResource(R.string.decrease, label), minusEnabled, onMinus)
         Text(
             "$value",
             color = White,
@@ -590,17 +553,18 @@ fun Stepper(
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(min = 28.dp)
         )
-        StepButton("+", plusEnabled, onPlus)
+        StepButton("+", stringResource(R.string.increase, label), plusEnabled, onPlus)
     }
 }
 
 @Composable
-private fun StepButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+private fun StepButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(30.dp)
+            .size(36.dp)
             .clip(CircleShape)
-            .background(if (enabled) Surface else Dark900)
+            .background(if (enabled) Surface else Dark700)
+            .semantics { contentDescription = description }
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

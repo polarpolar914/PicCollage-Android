@@ -1,3 +1,4 @@
+// Modified in 2026 by polarpolar914 for My Collage, a fork of PicCollage for Android. See NOTICE.
 package com.tailgunnerx.piccollage
 
 import androidx.compose.ui.graphics.Color
@@ -5,9 +6,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
-
-// Shared with FrameExtractor so both apps use the identical gear + accent.
-val SettingsAccent = Color(0xFFE040FB)
 
 val SettingsIcon = ImageVector.Builder("Settings", 24.dp, 24.dp, 24f, 24f).apply {
     path(

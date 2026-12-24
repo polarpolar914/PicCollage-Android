@@ -1,3 +1,4 @@
+// Modified in 2026 by polarpolar914 for My Collage, a fork of PicCollage for Android. See NOTICE.
 package com.tailgunnerx.piccollage
 
 import androidx.compose.runtime.getValue
@@ -235,6 +236,8 @@ fun CellRect.toPx(width: Float, height: Float, gap: Float): PxRect =
     toPx(width, height, BorderSpacing(gap, gap, gap))
 
 enum class CollageType(val displayName: String, val description: String) {
+    // Any number of photos
+    AUTO_ROWS("Auto", "Rows that fit any number of photos"),
     // 2 photos
     SPLIT_VERTICAL("Side by Side", "Two columns, left & right"),
     SPLIT_HORIZONTAL("Top & Bottom", "Two rows, top & bottom"),
@@ -282,7 +285,17 @@ private fun threeAcross(top: Float, bottom: Float) = listOf(
     CellRect(TWO_THIRDS, top, 1f, bottom)
 )
 
-fun cellsFor(type: CollageType, custom: CustomGridState): List<CellRect> = when (type) {
+/**
+ * Cells for [type]. Only [CollageType.AUTO_ROWS] depends on the photos: it has one cell per entry
+ * in [photoAspects] and aims for a canvas of [targetRatio] (width / height).
+ */
+fun cellsFor(
+    type: CollageType,
+    custom: CustomGridState,
+    photoAspects: List<Float> = emptyList(),
+    targetRatio: Float = 1f
+): List<CellRect> = when (type) {
+    CollageType.AUTO_ROWS -> autoRowCells(photoAspects, targetRatio)
     CollageType.SPLIT_VERTICAL -> gridCells(2, 1)
     CollageType.SPLIT_HORIZONTAL -> gridCells(1, 2)
     CollageType.BIG_LEFT -> listOf(

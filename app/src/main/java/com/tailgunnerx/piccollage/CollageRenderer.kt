@@ -1,3 +1,4 @@
+// Modified in 2026 by polarpolar914 for My Collage, a fork of PicCollage for Android. See NOTICE.
 package com.tailgunnerx.piccollage
 
 import android.content.ContentValues
@@ -18,6 +19,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Folder under Pictures, and file name prefix, for saved collages. */
+const val GALLERY_FOLDER = "MyCollage"
 
 data class PhotoData(
     val bitmap: Bitmap,
@@ -115,7 +119,7 @@ suspend fun renderAndSaveCollage(
     }
 
     // Save to gallery
-    val filename = "PicCollage_${System.currentTimeMillis()}.jpg"
+    val filename = "${GALLERY_FOLDER}_${System.currentTimeMillis()}.jpg"
     val mimeType = "image/jpeg"
 
     try {
@@ -123,7 +127,7 @@ suspend fun renderAndSaveCollage(
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, filename)
                 put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PicCollage")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/$GALLERY_FOLDER")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val resolver = context.contentResolver
@@ -142,7 +146,7 @@ suspend fun renderAndSaveCollage(
             @Suppress("DEPRECATION")
             val dir = java.io.File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                "PicCollage"
+                GALLERY_FOLDER
             ).apply { mkdirs() }
             val file = java.io.File(dir, filename)
             val ok = java.io.FileOutputStream(file).use { out ->

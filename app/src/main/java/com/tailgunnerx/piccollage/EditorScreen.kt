@@ -1,0 +1,1158 @@
+// Based on MainActivity.kt from PicCollage for Android, Copyright 2026 tailgunnerx.
+// Modified in 2026 by polarpolar914 for My Collage: new editor layout and photo import. See NOTICE.
+// SPDX-License-Identifier: Apache-2.0
+package com.tailgunnerx.piccollage
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import kotlin.math.roundToInt
+
+/** Tools whose options appear in the panel under the collage. */
+private enum class Tool(@StringRes val label: Int, val icon: ImageVector) {
+    LAYOUT(R.string.tool_layout, LayoutIcon),
+    RATIO(R.string.tool_ratio, RatioIcon),
+    SPACING(R.string.tool_spacing, SpacingIcon),
+    BACKGROUND(R.string.tool_background, BackgroundIcon),
+    STICKERS(R.string.tool_stickers, StickerIcon)
+}
+
+/** The panel keeps one height so the collage never changes size when switching tools. */
+private val PANEL_HEIGHT = 156.dp
+
+private val ImagesOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+
+private val RainbowBrush = Brush.sweepGradient(
+    listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+)
+
+@Composable
+fun EditorScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var settings by remember { mutableStateOf(SettingsStore.load(context)) }
+    var showSettings by remember { mutableStateOf(false) }
+    val customGrid = remember { SettingsStore.loadCustomGrid(context) }
+
+    // Persist the custom grid (debounced, since dragging lines fires many updates).
+    LaunchedEffect(customGrid) {
+        snapshotFlow { listOf(customGrid.cols, customGrid.rows, customGrid.colStops.toList(), customGrid.rowStops.toList()) }
+            .collectLatest {
+                delay(400)
+                SettingsStore.saveCustomGrid(context, customGrid)
+            }
+    }
+
+    var tool by remember { mutableStateOf(Tool.LAYOUT) }
+    var layout by remember { mutableStateOf(CollageType.GRID_2X2) }
+    val photos = remember { mutableStateListOf<PhotoState?>() }
+    var selectedPhoto by remember { mutableStateOf<Int?>(null) }
+    var isSwapping by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var importProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    var spacing by remember { mutableStateOf(BorderSpacing()) }
+    var linkSpacing by remember { mutableStateOf(true) }
+    var borderStyle by remember { mutableStateOf<BorderStyle>(BorderStyle.SolidColor(Color.White)) }
+    var previewWidthDp by remember { mutableStateOf(320f) }
+
+    // Session-only decorations (not persisted for privacy).
+    var title by remember { mutableStateOf(TitleDecoration()) }
+    var showTitleDialog by remember { mutableStateOf(false) }
+    val stickers = remember { mutableStateListOf<StickerItem>() }
+    var nextStickerId by remember { mutableLongStateOf(1L) }
+    var selectedStickerId by remember { mutableStateOf<Long?>(null) }
+
+    // The Auto layout is arranged for the chosen canvas shape, or a square when the canvas follows the photos.
+    val layoutTargetRatio = if (settings.aspect == AspectRatioOption.AUTO) 1f else settings.effectiveRatio()
+    val loadedAspects = photos.filterNotNull().map { it.aspect }
+    val cells = cellsFor(layout, customGrid, loadedAspects, layoutTargetRatio)
+    val shownPhotos = List(cells.size) { photos.getOrNull(it) }
+    val photoCount = shownPhotos.count { it != null }
+    val autoRatio = computeAutoCanvasRatio(
+        cells = cells,
+        photoAspects = shownPhotos.map { it?.aspect },
+        spacing = spacing,
+        referenceWidth = previewWidthDp,
+        hasTitle = title.isActive,
+        titleStripFraction = title.effectiveStripFraction
+    )
+    val activePhoto = selectedPhoto?.takeIf { shownPhotos.getOrNull(it) != null }
+
+    fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+
+    fun clearPhotoSelection() {
+        selectedPhoto = null
+        isSwapping = false
+    }
+
+    fun updateSettings(next: AppSettings) {
+        if (next.scaleMode != settings.scaleMode) {
+            photos.forEach { it?.apply { scaleModeOverride = null; resetView() } }
+        }
+        settings = next
+        SettingsStore.save(context, next)
+    }
+
+    /** Loads [uris] in order and returns the photos that could be opened. */
+    suspend fun load(uris: List<Uri>, maxDim: Int): List<PhotoState> {
+        importProgress = 0 to uris.size
+        try {
+            val loaded = uris.mapIndexedNotNull { i, uri ->
+                val bitmap = withContext(Dispatchers.IO) {
+                    try {
+                        decodeSampledBitmap(context, uri, maxDim)
+                    } catch (_: IOException) {
+                        null
+                    } catch (_: SecurityException) {
+                        null
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    }
+                }
+                importProgress = (i + 1) to uris.size
+                bitmap?.let(::PhotoState)
+            }
+            if (loaded.size < uris.size) toast(context.getString(R.string.photos_failed, uris.size - loaded.size))
+            return loaded
+        } finally {
+            importProgress = null
+        }
+    }
+
+    // Fills one cell, or replaces the photo in it.
+    var cellToFill by remember { mutableStateOf(-1) }
+    val cellPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        val target = cellToFill
+        if (uri != null && target >= 0) {
+            scope.launch {
+                val photo = load(listOf(uri), decodeSizeFor(photoCount + 1)).firstOrNull() ?: return@launch
+                if (target < photos.size) {
+                    photos[target] = photo
+                } else {
+                    // Auto has one cell per photo, so it never has gaps.
+                    if (layout != CollageType.AUTO_ROWS) while (photos.size < target) photos.add(null)
+                    if (photos.size < MAX_PHOTOS) photos.add(photo)
+                }
+            }
+        }
+    }
+
+    // Fills empty cells, or switches to a layout that fits every photo.
+    val photosPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)
+    ) { picked: List<Uri> ->
+        val room = MAX_PHOTOS - photoCount
+        if (picked.isNotEmpty() && room > 0) {
+            scope.launch {
+                // Some pickers ignore the limit, so apply it here too.
+                val uris = picked.take(room)
+                val loaded = load(uris, decodeSizeFor(photoCount + uris.size))
+                val plan = planAddPhotos(photos.toList(), cells.size, layout, loaded)
+                photos.clear()
+                photos.addAll(plan.slots)
+                layout = plan.layout
+                clearPhotoSelection()
+                if (picked.size > room) toast(context.getString(R.string.photos_limit, MAX_PHOTOS))
+            }
+        }
+    }
+
+    fun addPhotos() {
+        when {
+            importProgress != null -> Unit
+            photoCount >= MAX_PHOTOS -> toast(context.getString(R.string.photos_limit, MAX_PHOTOS))
+            else -> photosPicker.launch(ImagesOnly)
+        }
+    }
+
+    fun pickForCell(index: Int) {
+        if (importProgress != null) return
+        cellToFill = index
+        cellPicker.launch(ImagesOnly)
+    }
+
+    fun tapCell(index: Int) {
+        val from = activePhoto
+        when {
+            isSwapping && from != null -> {
+                while (photos.size <= index) photos.add(null)
+                val moved = photos[from]
+                photos[from] = photos[index]
+                photos[index] = moved
+                selectedPhoto = index
+                isSwapping = false
+            }
+            shownPhotos[index] == null -> if (photoCount == 0) addPhotos() else pickForCell(index)
+            else -> selectedPhoto = if (index == from) null else index
+        }
+    }
+
+    fun save() {
+        val emptyCells = cells.size - photoCount
+        if (emptyCells > 0) {
+            toast(context.getString(R.string.fill_empty_cells, emptyCells))
+            return
+        }
+        scope.launch {
+            isSaving = true
+            try {
+                val uri = renderAndSaveCollage(
+                    context = context,
+                    cells = cells,
+                    photos = shownPhotos.filterNotNull().map { it.toPhotoData(settings.scaleMode) },
+                    outputSize = settings.outputSize(autoRatio = autoRatio),
+                    spacing = spacing,
+                    cornerRadius = settings.cornerRadius,
+                    previewWidthDp = previewWidthDp,
+                    borderStyle = borderStyle,
+                    decorations = CollageDecorations(title, stickers.toList())
+                )
+                toast(
+                    if (uri != null) context.getString(R.string.saved, GALLERY_FOLDER)
+                    else context.getString(R.string.save_failed)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                toast(context.getString(R.string.save_failed))
+            } catch (_: OutOfMemoryError) {
+                toast(context.getString(R.string.save_failed))
+            } finally {
+                isSaving = false
+            }
+        }
+    }
+
+    // Android 9 and older need permission to write to the gallery.
+    val writePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) save() else toast(context.getString(R.string.storage_needed))
+    }
+
+    BackHandler(enabled = activePhoto != null) { clearPhotoSelection() }
+
+    if (showSettings) {
+        SettingsDialog(
+            settings = settings,
+            autoRatio = autoRatio,
+            onChange = { updateSettings(it) },
+            onDismiss = { showSettings = false }
+        )
+    }
+
+    if (showTitleDialog) {
+        TitleEditorDialog(
+            initialTitle = title,
+            borderStyle = borderStyle,
+            onApply = {
+                if (!it.isActive) {
+                    // Stickers on the title strip move back onto the photos.
+                    stickers.forEachIndexed { i, s -> if (s.y < 0.03f) stickers[i] = s.copy(y = 0.03f) }
+                }
+                title = it
+                showTitleDialog = false
+            },
+            onDismiss = { showTitleDialog = false }
+        )
+    }
+
+    val preview: @Composable (Modifier) -> Unit = { modifier ->
+        BoxWithConstraints(
+            modifier = modifier
+                .pointerInput(Unit) { detectTapGestures { clearPhotoSelection() } }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val ratio = settings.effectiveRatio(autoRatio)
+            val previewWidth = min(maxWidth, maxHeight * ratio)
+            SideEffect { previewWidthDp = previewWidth.value }
+            Box(
+                modifier = Modifier
+                    .width(previewWidth)
+                    .aspectRatio(ratio)
+                    .clipToBounds()
+            ) {
+                CollagePreview(
+                    cells = cells,
+                    photos = shownPhotos,
+                    defaultScaleMode = settings.scaleMode,
+                    spacing = spacing,
+                    cornerRadius = settings.cornerRadius,
+                    borderStyle = borderStyle,
+                    decorations = CollageDecorations(title, stickers.toList()),
+                    selectedPhoto = activePhoto,
+                    onTapCell = { tapCell(it) },
+                    onEditTitle = { showTitleDialog = true },
+                    customGrid = customGrid.takeIf { layout == CollageType.CUSTOM && tool == Tool.LAYOUT }
+                )
+                if (tool == Tool.STICKERS && activePhoto == null && stickers.isNotEmpty()) {
+                    StickerLayer(
+                        spacing = spacing,
+                        title = title,
+                        stickers = stickers,
+                        selectedId = selectedStickerId,
+                        onSelect = { selectedStickerId = it }
+                    )
+                }
+            }
+            val progress = importProgress
+            if (progress != null) {
+                LoadingBadge(progress.first, progress.second)
+            } else if (photoCount == 0) {
+                AddPhotosButton(onClick = { addPhotos() })
+            }
+        }
+    }
+
+    val controls: @Composable (Modifier) -> Unit = { modifier ->
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(Dark800)
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+        ) {
+            Box(Modifier.fillMaxWidth().height(PANEL_HEIGHT), contentAlignment = Alignment.Center) {
+                val photo = activePhoto?.let { shownPhotos[it] }
+                if (activePhoto != null && photo != null) {
+                    PhotoPanel(
+                        isFit = photo.effectiveMode(settings.scaleMode) == PhotoScaleMode.FIT,
+                        isSwapping = isSwapping,
+                        onToggleFit = {
+                            val isFit = photo.effectiveMode(settings.scaleMode) == PhotoScaleMode.FIT
+                            photo.scaleModeOverride = if (isFit) PhotoScaleMode.FILL else PhotoScaleMode.FIT
+                            photo.resetView()
+                        },
+                        onRotate = { photo.rotate() },
+                        onSwap = { isSwapping = !isSwapping },
+                        onReplace = { isSwapping = false; pickForCell(activePhoto) },
+                        onRemove = {
+                            if (layout == CollageType.AUTO_ROWS) photos.removeAt(activePhoto) else photos[activePhoto] = null
+                            clearPhotoSelection()
+                        },
+                        onClose = { clearPhotoSelection() }
+                    )
+                } else when (tool) {
+                    Tool.LAYOUT -> LayoutPanel(
+                        selected = layout,
+                        customGrid = customGrid,
+                        cellsOf = { cellsFor(it, customGrid, loadedAspects, layoutTargetRatio) },
+                        onSelect = { type ->
+                            if (type == CollageType.AUTO_ROWS) photos.removeAll { it == null }
+                            layout = type
+                        }
+                    )
+                    Tool.RATIO -> RatioPanel(
+                        settings = settings,
+                        autoRatio = autoRatio,
+                        onChange = { next ->
+                            if (next.aspect == AspectRatioOption.AUTO && layout == CollageType.CUSTOM && photoCount > 0) {
+                                customGrid.fitStopsToPhotos(shownPhotos.map { it?.aspect })
+                            }
+                            updateSettings(next)
+                        }
+                    )
+                    Tool.SPACING -> SpacingPanel(
+                        spacing = spacing,
+                        linked = linkSpacing,
+                        cornerRadius = settings.cornerRadius,
+                        onSpacing = { spacing = it },
+                        onLinked = {
+                            linkSpacing = it
+                            if (it) spacing = BorderSpacing(spacing.outer, spacing.outer, spacing.outer)
+                        },
+                        onCornerRadius = { updateSettings(settings.copy(cornerRadius = it)) }
+                    )
+                    Tool.BACKGROUND -> BackgroundPanel(borderStyle, onChange = { borderStyle = it })
+                    Tool.STICKERS -> InlineStickerBar(
+                        stickers = stickers,
+                        onAddSticker = { content ->
+                            val offset = (stickers.size % 5 - 2) * 0.04f
+                            val item = StickerItem(id = nextStickerId++, content = content, x = 0.5f + offset, y = 0.5f + offset)
+                            stickers.add(item)
+                            selectedStickerId = item.id
+                        },
+                        onClearStickers = {
+                            stickers.clear()
+                            selectedStickerId = null
+                        }
+                    )
+                }
+            }
+            HorizontalDivider(color = Dark700)
+            ToolBar(
+                selected = tool.takeIf { activePhoto == null },
+                hasTitle = title.isActive,
+                onAddPhotos = { addPhotos() },
+                onTitle = { clearPhotoSelection(); showTitleDialog = true },
+                onSelect = { clearPhotoSelection(); tool = it }
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Dark900)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+    ) {
+        TopBar(
+            canSave = photoCount > 0 && !isSaving && importProgress == null,
+            isSaving = isSaving,
+            onSettings = { showSettings = true },
+            onSave = {
+                val needsPermission = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                if (needsPermission) writePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) else save()
+            }
+        )
+        // On a phone held sideways the tools go beside the collage, which would otherwise be tiny.
+        val configuration = LocalConfiguration.current
+        if (configuration.screenHeightDp < 480 && configuration.screenWidthDp > configuration.screenHeightDp) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                preview(Modifier.weight(1f).fillMaxHeight())
+                controls(Modifier.weight(1f).align(Alignment.Bottom))
+            }
+        } else {
+            preview(Modifier.weight(1f).fillMaxWidth())
+            controls(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+// ─── Bars ────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun TopBar(canSave: Boolean, isSaving: Boolean, onSettings: () -> Unit, onSave: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .padding(start = 20.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(R.string.app_name),
+            color = White,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onSettings) {
+            Icon(SettingsIcon, stringResource(R.string.settings), tint = Subtle, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(4.dp))
+        Button(
+            onClick = onSave,
+            enabled = canSave,
+            contentPadding = PaddingValues(horizontal = 22.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = PrimaryAction,
+                contentColor = OnPrimaryAction,
+                disabledContainerColor = Dark700,
+                disabledContentColor = Subtle
+            )
+        ) {
+            if (isSaving) {
+                CircularProgressIndicator(color = White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Text(stringResource(R.string.save), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolBar(
+    selected: Tool?,
+    hasTitle: Boolean,
+    onAddPhotos: () -> Unit,
+    onTitle: () -> Unit,
+    onSelect: (Tool) -> Unit
+) {
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp)) {
+        ToolItem(AddPhotoIcon, R.string.tool_photos, White, Modifier.weight(1f).clickable(role = Role.Button, onClick = onAddPhotos))
+        Tool.entries.forEach { tool ->
+            val isSelected = tool == selected
+            // Title opens its own editor, next to the other decoration tool.
+            if (tool == Tool.STICKERS) {
+                ToolItem(
+                    TitleIcon, R.string.tool_title, if (hasTitle) AccentLight else Subtle,
+                    Modifier.weight(1f).clickable(role = Role.Button, onClick = onTitle)
+                )
+            }
+            ToolItem(
+                tool.icon, tool.label, if (isSelected) AccentLight else Subtle,
+                Modifier.weight(1f).selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tool) })
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolItem(icon: ImageVector, @StringRes label: Int, color: Color, modifier: Modifier) {
+    Column(
+        modifier = modifier.fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(23.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(label), color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun AddPhotosButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(horizontal = 26.dp, vertical = 14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAction, contentColor = OnPrimaryAction)
+    ) {
+        Icon(AddPhotoIcon, contentDescription = null, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(stringResource(R.string.add_photos), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.add_photos_hint, MAX_PHOTOS), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun LoadingBadge(done: Int, total: Int) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(Dark800)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircularProgressIndicator(color = AccentLight, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.loading_photos, done, total), color = White, fontSize = 14.sp)
+    }
+}
+
+// ─── Panels ──────────────────────────────────────────────────────────────────
+
+@Composable
+private fun PhotoPanel(
+    isFit: Boolean,
+    isSwapping: Boolean,
+    onToggleFit: () -> Unit,
+    onRotate: () -> Unit,
+    onSwap: () -> Unit,
+    onReplace: () -> Unit,
+    onRemove: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(bottom = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(if (isSwapping) R.string.swap_hint else R.string.photo_hint),
+                color = if (isSwapping) AccentLight else Subtle,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onClose) {
+                Icon(CloseIcon, stringResource(R.string.close), tint = Subtle, modifier = Modifier.size(20.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val item = Modifier.weight(1f)
+            PhotoAction(if (isFit) ExpandFillIcon else FitInsideIcon, if (isFit) R.string.photo_fill else R.string.photo_fit, item, onClick = onToggleFit)
+            PhotoAction(RotateIcon, R.string.photo_rotate, item, onClick = onRotate)
+            PhotoAction(SwapIcon, R.string.photo_swap, item, highlighted = isSwapping, onClick = onSwap)
+            PhotoAction(ReplaceIcon, R.string.photo_replace, item, onClick = onReplace)
+            PhotoAction(DeleteIcon, R.string.remove, item, color = Danger, onClick = onRemove)
+        }
+    }
+}
+
+@Composable
+private fun PhotoAction(
+    icon: ImageVector,
+    @StringRes label: Int,
+    modifier: Modifier,
+    color: Color = White,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (highlighted) Accent else Dark700)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(label), color = color, fontSize = 12.sp, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun LayoutPanel(
+    selected: CollageType,
+    customGrid: CustomGridState,
+    cellsOf: (CollageType) -> List<CellRect>,
+    onSelect: (CollageType) -> Unit
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(CollageType.entries) { type ->
+                val isSelected = type == selected
+                Column(
+                    modifier = Modifier
+                        .width(72.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(type) })
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    LayoutThumbnail(cells = cellsOf(type), isSelected = isSelected)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(type.labelRes),
+                        color = if (isSelected) White else Subtle,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        if (selected == CollageType.CUSTOM) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Stepper(
+                    label = stringResource(R.string.columns),
+                    value = customGrid.cols,
+                    onMinus = { customGrid.changeCols(customGrid.cols - 1) },
+                    onPlus = { customGrid.changeCols(customGrid.cols + 1) },
+                    minusEnabled = customGrid.cols > 1,
+                    plusEnabled = customGrid.cols < CustomGridState.MAX_LINES
+                )
+                Stepper(
+                    label = stringResource(R.string.rows),
+                    value = customGrid.rows,
+                    onMinus = { customGrid.changeRows(customGrid.rows - 1) },
+                    onPlus = { customGrid.changeRows(customGrid.rows + 1) },
+                    minusEnabled = customGrid.rows > 1,
+                    plusEnabled = customGrid.rows < CustomGridState.MAX_LINES
+                )
+                TextLink(R.string.grid_even) { customGrid.resetLines() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatioPanel(settings: AppSettings, autoRatio: Float, onChange: (AppSettings) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(AspectRatioOption.entries) { option ->
+                AspectChip(
+                    label = stringResource(option.labelRes),
+                    ratioLabel = when (option) {
+                        AspectRatioOption.AUTO -> stringResource(R.string.ratio_auto)
+                        AspectRatioOption.CUSTOM -> "${settings.customW}:${settings.customH}"
+                        else -> option.ratioLabel
+                    },
+                    ratio = settings.copy(aspect = option).effectiveRatio(autoRatio),
+                    selected = settings.aspect == option,
+                    onClick = { onChange(settings.copy(aspect = option)) }
+                )
+            }
+        }
+        if (settings.aspect == AspectRatioOption.CUSTOM) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Stepper(
+                    label = stringResource(R.string.width),
+                    value = settings.customW,
+                    onMinus = { onChange(settings.copy(customW = settings.customW - 1)) },
+                    onPlus = { onChange(settings.copy(customW = settings.customW + 1)) },
+                    minusEnabled = settings.customW > 1,
+                    plusEnabled = settings.customW < AppSettings.CUSTOM_MAX
+                )
+                Stepper(
+                    label = stringResource(R.string.height),
+                    value = settings.customH,
+                    onMinus = { onChange(settings.copy(customH = settings.customH - 1)) },
+                    onPlus = { onChange(settings.copy(customH = settings.customH + 1)) },
+                    minusEnabled = settings.customH > 1,
+                    plusEnabled = settings.customH < AppSettings.CUSTOM_MAX
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpacingPanel(
+    spacing: BorderSpacing,
+    linked: Boolean,
+    cornerRadius: Float,
+    onSpacing: (BorderSpacing) -> Unit,
+    onLinked: (Boolean) -> Unit,
+    onCornerRadius: (Float) -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+    ) {
+        if (linked) {
+            SliderRow(stringResource(R.string.spacing_all), spacing.outer) { onSpacing(BorderSpacing(it, it, it)) }
+        } else {
+            SliderRow(stringResource(R.string.spacing_outer), spacing.outer) { onSpacing(spacing.copy(outer = it)) }
+            SliderRow(stringResource(R.string.spacing_columns), spacing.horizontal) { onSpacing(spacing.copy(horizontal = it)) }
+            SliderRow(stringResource(R.string.spacing_rows), spacing.vertical) { onSpacing(spacing.copy(vertical = it)) }
+        }
+        SliderRow(stringResource(R.string.corners), cornerRadius, onCornerRadius)
+        TextLink(if (linked) R.string.spacing_split else R.string.spacing_link) { onLinked(!linked) }
+    }
+}
+
+@Composable
+private fun SliderRow(label: String, value: Float, onValueChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = White, fontSize = 13.sp, modifier = Modifier.width(96.dp))
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = 0f..AppSettings.CORNER_MAX,
+            modifier = Modifier.weight(1f).semantics { contentDescription = label },
+            colors = SliderDefaults.colors(thumbColor = AccentLight, activeTrackColor = AccentLight, inactiveTrackColor = Surface)
+        )
+        Text("${value.roundToInt()}", color = Subtle, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.width(32.dp))
+    }
+}
+
+private enum class BackgroundKind(@StringRes val label: Int) {
+    SOLID(R.string.bg_solid), GRADIENT(R.string.bg_gradient), PATTERN(R.string.bg_pattern)
+}
+
+private val SolidColors = listOf(
+    Color.White, Color(0xFFFFF4E0), Color(0xFFF6D6D6), Color(0xFFCFE6E1), Color(0xFFBFD4EA),
+    Color(0xFFFFB74D), Color(0xFFF44336), Pink500, Purple600, Color(0xFF2196F3), Color(0xFF4CAF50),
+    Color(0xFF0F4C5C), Color(0xFF7A7F82), Color.Black
+)
+
+@Composable
+private fun BackgroundPanel(style: BorderStyle, onChange: (BorderStyle) -> Unit) {
+    var kind by remember {
+        mutableStateOf(
+            when (style) {
+                is BorderStyle.SolidColor -> BackgroundKind.SOLID
+                is BorderStyle.GradientPattern -> BackgroundKind.GRADIENT
+                is BorderStyle.ThemedPattern -> BackgroundKind.PATTERN
+            }
+        )
+    }
+    var showColorPicker by remember { mutableStateOf(false) }
+
+    if (showColorPicker) {
+        val color = (style as? BorderStyle.SolidColor)?.color ?: Color.White
+        AlertDialog(
+            onDismissRequest = { showColorPicker = false },
+            containerColor = Dark800,
+            title = { Text(stringResource(R.string.pick_color), color = White, fontSize = 18.sp) },
+            text = {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(color))
+                    Spacer(Modifier.height(16.dp))
+                    ColorSpectrumPicker(initialColor = color, onColorChanged = { onChange(BorderStyle.SolidColor(it)) })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showColorPicker = false }) { Text(stringResource(R.string.done), color = AccentLight) }
+            }
+        )
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BackgroundKind.entries.forEach { option ->
+                val isSelected = option == kind
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) Accent else Dark700)
+                        .selectable(selected = isSelected, role = Role.Tab, onClick = { kind = option })
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(stringResource(option.label), color = if (isSelected) White else Subtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        LazyRow(
+            modifier = Modifier.height(60.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            when (kind) {
+                BackgroundKind.SOLID -> {
+                    item {
+                        val isCustom = style is BorderStyle.SolidColor && style.color !in SolidColors
+                        val label = stringResource(R.string.pick_color)
+                        Swatch(isCustom, label, { showColorPicker = true }) { Box(Modifier.fillMaxSize().background(RainbowBrush)) }
+                    }
+                    items(SolidColors) { color ->
+                        Swatch(style == BorderStyle.SolidColor(color), null, { onChange(BorderStyle.SolidColor(color)) }) {
+                            Box(Modifier.fillMaxSize().background(color))
+                        }
+                    }
+                }
+                BackgroundKind.GRADIENT -> items(GradientPatterns) { gradient ->
+                    Swatch(style == gradient, gradient.label, { onChange(gradient) }) {
+                        Box(Modifier.fillMaxSize().background(gradient.toBrush(radialCornerRadius = 140f)))
+                    }
+                }
+                BackgroundKind.PATTERN -> items(PatternTheme.entries) { theme ->
+                    val pattern = BorderStyle.ThemedPattern(theme)
+                    Swatch(style == pattern, theme.label, { onChange(pattern) }) {
+                        Canvas(Modifier.fillMaxSize().clipToBounds()) {
+                            drawIntoCanvas { drawThemedBackground(it.nativeCanvas, size.width, size.height, theme, patternScale = 2.6f) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A square sample with an outline, separated by a gap, when selected. */
+@Composable
+private fun Swatch(isSelected: Boolean, label: String?, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(54.dp)
+            .border(2.dp, if (isSelected) AccentLight else Color.Transparent, RoundedCornerShape(14.dp))
+            .padding(4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+            .semantics { if (label != null) contentDescription = label }
+    ) { content() }
+}
+
+@Composable
+private fun TextLink(@StringRes label: Int, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
+        Text(stringResource(label), color = AccentLight, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+// ─── Live collage preview (same aspect as saved output) ──────────────────────
+
+@Composable
+private fun CollagePreview(
+    cells: List<CellRect>,
+    photos: List<PhotoState?>,
+    defaultScaleMode: PhotoScaleMode,
+    spacing: BorderSpacing,
+    cornerRadius: Float,
+    borderStyle: BorderStyle,
+    decorations: CollageDecorations,
+    selectedPhoto: Int?,
+    onTapCell: (Int) -> Unit,
+    onEditTitle: () -> Unit,
+    customGrid: CustomGridState?
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        val spacingPx = spacing.scaled(density.density)
+        val regions = computeCanvasRegions(
+            width = wPx,
+            height = hPx,
+            hasTitle = decorations.hasTitle,
+            outerBorder = spacingPx.outer,
+            stripFraction = decorations.title.effectiveStripFraction
+        )
+
+        when (borderStyle) {
+            is BorderStyle.SolidColor -> Spacer(Modifier.fillMaxSize().background(borderStyle.color))
+            is BorderStyle.GradientPattern -> Spacer(Modifier.fillMaxSize().background(borderStyle.toBrush(radialCornerRadius = maxOf(wPx, hPx))))
+            is BorderStyle.ThemedPattern -> Canvas(Modifier.fillMaxSize().clipToBounds()) {
+                drawIntoCanvas { drawThemedBackground(it.nativeCanvas, size.width, size.height, borderStyle.theme) }
+            }
+        }
+
+        cells.forEachIndexed { i, cell ->
+            val r = cell.toPxIn(regions.photoRect, spacingPx)
+            key(i) {
+                CollageCell(
+                    photo = photos[i],
+                    index = i,
+                    defaultScaleMode = defaultScaleMode,
+                    cornerRadius = cornerRadius,
+                    isSelected = i == selectedPhoto,
+                    onTap = { onTapCell(i) },
+                    modifier = Modifier
+                        .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+                        .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
+                )
+            }
+        }
+
+        // Title & banner above the photo grid (tap to edit)
+        val titleRect = regions.titleRect
+        if (titleRect != null) {
+            val titleLabel = stringResource(R.string.title_banner_desc, decorations.title.text)
+            Canvas(Modifier.fillMaxSize()) {
+                drawIntoCanvas { drawTitleBanner(it.nativeCanvas, titleRect, decorations.title) }
+            }
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(titleRect.left.roundToInt(), titleRect.top.roundToInt()) }
+                    .size(with(density) { titleRect.width.toDp() }, with(density) { titleRect.height.toDp() })
+                    .semantics { contentDescription = titleLabel }
+                    .clickable(onClick = onEditTitle)
+            )
+        }
+
+        // Stickers & emoji drawn above photos (identical order & coordinates to export)
+        if (decorations.stickers.isNotEmpty()) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawIntoCanvas { drawStickers(it.nativeCanvas, regions.photoRect, decorations.stickers) }
+            }
+        }
+
+        if (customGrid != null) GridLineHandles(customGrid, regions.photoRect)
+    }
+}
+
+/** Draggable handles on the lines of the custom grid. */
+@Composable
+private fun GridLineHandles(grid: CustomGridState, photoRect: PxRect) {
+    val density = LocalDensity.current
+    val width = photoRect.width.coerceAtLeast(1f)
+    val height = photoRect.height.coerceAtLeast(1f)
+    val touch = 28.dp
+    val touchPx = with(density) { touch.toPx() }
+    grid.colStops.forEachIndexed { i, stop ->
+        Box(
+            modifier = Modifier
+                .offset { IntOffset((photoRect.left + stop * width - touchPx / 2f).roundToInt(), photoRect.top.roundToInt()) }
+                .width(touch)
+                .height(with(density) { height.toDp() })
+                .pointerInput(grid, i, width) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        grid.moveColStop(i, drag.x / width)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) { GridHandle(vertical = true) }
+    }
+    grid.rowStops.forEachIndexed { i, stop ->
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(photoRect.left.roundToInt(), (photoRect.top + stop * height - touchPx / 2f).roundToInt()) }
+                .width(with(density) { width.toDp() })
+                .height(touch)
+                .pointerInput(grid, i, height) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        grid.moveRowStop(i, drag.y / height)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) { GridHandle(vertical = false) }
+    }
+}
+
+@Composable
+private fun GridHandle(vertical: Boolean) {
+    Box(
+        Modifier
+            .size(if (vertical) 8.dp else 36.dp, if (vertical) 36.dp else 8.dp)
+            .clip(CircleShape)
+            .background(Accent)
+            .border(1.5.dp, White, CircleShape)
+    )
+}
+
+@Composable
+private fun CollageCell(
+    photo: PhotoState?,
+    index: Int,
+    defaultScaleMode: PhotoScaleMode,
+    cornerRadius: Float,
+    isSelected: Boolean,
+    onTap: () -> Unit,
+    modifier: Modifier
+) {
+    val shape = RoundedCornerShape(cornerRadius.dp)
+    if (photo == null) {
+        val label = stringResource(R.string.empty_cell, index + 1)
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(Dark700)
+                .semantics { contentDescription = label }
+                .clickable(role = Role.Button, onClick = onTap),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(PlusIcon, contentDescription = null, tint = Subtle, modifier = Modifier.size(24.dp))
+        }
+    } else {
+        val label = stringResource(R.string.photo_cell, index + 1)
+        val currentOnTap by rememberUpdatedState(onTap)
+        Box(
+            modifier = modifier
+                .semantics {
+                    contentDescription = label
+                    onClick { currentOnTap(); true }
+                }
+                .pointerInput(Unit) { detectTapGestures { currentOnTap() } }
+        ) {
+            PhotoCell(
+                state = photo,
+                scaleMode = photo.effectiveMode(defaultScaleMode),
+                cornerRadius = cornerRadius,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (isSelected) {
+                // The first border is drawn on top. Light and dark lines together stay visible on any photo.
+                Box(Modifier.fillMaxSize().border(3.dp, AccentLight, shape).border(5.dp, Dark900, shape))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StickerLayer(
+    spacing: BorderSpacing,
+    title: TitleDecoration,
+    stickers: MutableList<StickerItem>,
+    selectedId: Long?,
+    onSelect: (Long?) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        val regions = computeCanvasRegions(
+            width = width,
+            height = height,
+            hasTitle = title.isActive,
+            outerBorder = spacing.outer * LocalDensity.current.density,
+            stripFraction = title.effectiveStripFraction
+        )
+        StickerCanvasOverlay(
+            photoRect = regions.photoRect,
+            canvasWidth = width,
+            canvasHeight = height,
+            stickers = stickers,
+            selectedId = selectedId,
+            onSelect = onSelect,
+            onUpdateSticker = { id, transform ->
+                val i = stickers.indexOfFirst { it.id == id }
+                if (i >= 0) stickers[i] = transform(stickers[i])
+            },
+            onBringToFront = { id ->
+                val i = stickers.indexOfFirst { it.id == id }
+                if (i in 0 until stickers.lastIndex) stickers.add(stickers.removeAt(i))
+            },
+            onDelete = { id ->
+                stickers.removeAll { it.id == id }
+                if (selectedId == id) onSelect(null)
+            }
+        )
+    }
+}
+
+private val PhotoState.aspect: Float
+    get() = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+
+private fun PhotoState.resetView() {
+    panX = 0f
+    panY = 0f
+    zoom = 1f
+}
+
+private fun PhotoState.rotate() {
+    val matrix = android.graphics.Matrix().apply { postRotate(90f) }
+    bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    resetView()
+}

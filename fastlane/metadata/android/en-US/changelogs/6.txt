@@ -1,0 +1,6 @@
+- Add up to 25 photos at once and get a matching layout
+- New Auto layout for any number of photos
+- Photo library permission removed
+- New editor: the collage stays in view and the tools sit below it
+- Swap and Replace for photos
+- Korean
