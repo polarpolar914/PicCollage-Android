@@ -1,0 +1,3 @@
+- Hold the line between two cells and drag it to resize them
+- Add vertical and horizontal lines to split any cell and make your own layout
+- Free layout with Undo

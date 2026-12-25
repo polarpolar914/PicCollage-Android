@@ -238,6 +238,7 @@ fun CellRect.toPx(width: Float, height: Float, gap: Float): PxRect =
 enum class CollageType(val displayName: String, val description: String) {
     // Any number of photos
     AUTO_ROWS("Auto", "Rows that fit any number of photos"),
+    FREE("Free", "Cells you made by adding and moving lines"),
     // 2 photos
     SPLIT_VERTICAL("Side by Side", "Two columns, left & right"),
     SPLIT_HORIZONTAL("Top & Bottom", "Two rows, top & bottom"),
@@ -287,14 +288,17 @@ private fun threeAcross(top: Float, bottom: Float) = listOf(
 
 /**
  * Cells for [type]. Only [CollageType.AUTO_ROWS] depends on the photos: it has one cell per entry
- * in [photoAspects] and aims for a canvas of [targetRatio] (width / height).
+ * in [photoAspects] and aims for a canvas of [targetRatio] (width / height). [CollageType.FREE] shows
+ * [freeCells].
  */
 fun cellsFor(
     type: CollageType,
     custom: CustomGridState,
     photoAspects: List<Float> = emptyList(),
-    targetRatio: Float = 1f
+    targetRatio: Float = 1f,
+    freeCells: List<CellRect>? = null
 ): List<CellRect> = when (type) {
+    CollageType.FREE -> freeCells ?: gridCells(2, 2)
     CollageType.AUTO_ROWS -> autoRowCells(photoAspects, targetRatio)
     CollageType.SPLIT_VERTICAL -> gridCells(2, 1)
     CollageType.SPLIT_HORIZONTAL -> gridCells(1, 2)

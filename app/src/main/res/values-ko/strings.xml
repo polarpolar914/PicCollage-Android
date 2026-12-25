@@ -35,6 +35,7 @@
     <string name="photo_cell">사진 %1$d</string>
     <string name="empty_cell">빈 칸 %1$d. 사진 추가</string>
     <string name="layout_auto">자동</string>
+    <string name="layout_free">자유</string>
     <string name="layout_split_v">좌우 2칸</string>
     <string name="layout_split_h">위아래 2칸</string>
     <string name="layout_big_left">왼쪽 크게</string>
@@ -49,6 +50,14 @@
     <string name="columns">열</string>
     <string name="rows">행</string>
     <string name="grid_even">균등하게</string>
+    <string name="add_line_vertical">세로선 추가</string>
+    <string name="add_line_horizontal">가로선 추가</string>
+    <string name="add_line_hint">나눌 칸을 누르세요</string>
+    <string name="move_line_hint">선을 꾹 눌러 옮기기</string>
+    <string name="line_piece">한 구간만</string>
+    <string name="undo">되돌리기</string>
+    <string name="cell_too_small">칸이 작아서 더 나눌 수 없습니다</string>
+    <string name="cells_limit">칸은 최대 %1$d개까지 만들 수 있습니다</string>
     <string name="ratio_auto">자동</string>
     <string name="ratio_match">사진에 맞춤</string>
     <string name="ratio_square">정사각</string>

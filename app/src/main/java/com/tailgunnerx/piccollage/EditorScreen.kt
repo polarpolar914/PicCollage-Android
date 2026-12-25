@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -89,6 +90,12 @@ private val PANEL_HEIGHT = 156.dp
 /** Size of the photo under the finger while it is moved, relative to its cell. */
 private const val DRAG_PREVIEW_SCALE = 0.6f
 
+/** How far from a line between cells a finger still grabs it. */
+private val LINE_REACH = 16.dp
+
+/** What Undo goes back to. [addedCell] is the cell a new line made, or null when a line was moved. */
+private class LineEdit(val layout: CollageType, val freeCells: List<CellRect>?, val addedCell: Int?)
+
 private val ImagesOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
 private val RainbowBrush = Brush.sweepGradient(
@@ -117,6 +124,14 @@ fun EditorScreen() {
     var tool by remember { mutableStateOf(Tool.LAYOUT) }
     var layout by remember { mutableStateOf(CollageType.GRID_2X2) }
     val photos = remember { mutableStateListOf<PhotoState?>() }
+
+    // Cells of the Free layout, which any other layout turns into when a line is moved or added.
+    var freeCells by remember { mutableStateOf<List<CellRect>?>(null) }
+    val lineEdits = remember { mutableStateListOf<LineEdit>() }
+    var wholeLines by remember { mutableStateOf(true) }
+    // While a line is being added, tapping a cell splits it: true for a vertical line.
+    var addingLine by remember { mutableStateOf<Boolean?>(null) }
+
     var selectedPhoto by remember { mutableStateOf<Int?>(null) }
     var isSwapping by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
@@ -137,10 +152,14 @@ fun EditorScreen() {
     // The Auto layout is arranged for the chosen canvas shape, or a square when the canvas follows the photos.
     val layoutTargetRatio = if (settings.aspect == AspectRatioOption.AUTO) 1f else settings.effectiveRatio()
     val loadedAspects = photos.filterNotNull().map { it.aspect }
-    val cells = cellsFor(layout, customGrid, loadedAspects, layoutTargetRatio)
+    val cells = cellsFor(layout, customGrid, loadedAspects, layoutTargetRatio, freeCells)
     val shownPhotos = List(cells.size) { photos.getOrNull(it) }
     val photoCount = shownPhotos.count { it != null }
-    val autoRatio = computeAutoCanvasRatio(
+    // Editing lines keeps the canvas shape, so the collage does not resize under the finger.
+    var heldRatio by remember(loadedAspects, settings.aspect, spacing, title.isActive, title.effectiveStripFraction) {
+        mutableStateOf<Float?>(null)
+    }
+    val autoRatio = heldRatio ?: computeAutoCanvasRatio(
         cells = cells,
         photoAspects = shownPhotos.map { it?.aspect },
         spacing = spacing,
@@ -222,7 +241,9 @@ fun EditorScreen() {
                 val plan = planAddPhotos(photos.toList(), cells.size, layout, loaded)
                 photos.clear()
                 photos.addAll(plan.slots)
+                if (plan.layout != layout) lineEdits.clear()
                 layout = plan.layout
+                addingLine = null
                 clearPhotoSelection()
                 if (picked.size > room) toast(context.getString(R.string.photos_limit, MAX_PHOTOS))
             }
@@ -251,9 +272,64 @@ fun EditorScreen() {
         isSwapping = false
     }
 
+    fun editLines(next: List<CellRect>, addedCell: Int? = null, isNewEdit: Boolean = true) {
+        if (isNewEdit) lineEdits.add(LineEdit(layout, freeCells, addedCell))
+        heldRatio = autoRatio
+        layout = CollageType.FREE
+        freeCells = next
+    }
+
+    fun addLine(index: Int, vertical: Boolean) {
+        if (importProgress != null) return
+        val split = splitCell(cells, index, vertical)
+        if (split == null) {
+            toast(
+                if (cells.size >= MAX_PHOTOS) context.getString(R.string.cells_limit, MAX_PHOTOS)
+                else context.getString(R.string.cell_too_small)
+            )
+            return
+        }
+        val slots = insertSlot(photos.toList(), index + 1)
+        photos.clear()
+        photos.addAll(slots)
+        editLines(split, addedCell = index + 1)
+    }
+
+    fun undoLine() {
+        if (importProgress != null) return
+        val edit = lineEdits.removeLastOrNull() ?: return
+        if (edit.addedCell != null) {
+            val slots = removeSlot(photos.toList(), edit.addedCell)
+            photos.clear()
+            photos.addAll(slots)
+        }
+        if (edit.layout == CollageType.AUTO_ROWS) photos.removeAll { it == null }
+        layout = edit.layout
+        freeCells = edit.freeCells
+        heldRatio = null
+        clearPhotoSelection()
+    }
+
+    fun selectLayout(type: CollageType) {
+        addingLine = null
+        if (type == layout) return
+        if (type == CollageType.FREE && freeCells == null) freeCells = cells
+        val slots = when (type) {
+            CollageType.AUTO_ROWS -> photos.filterNotNull()
+            else -> closeGapsFor(photos.toList(), cellsFor(type, customGrid, freeCells = freeCells).size)
+        }
+        photos.clear()
+        photos.addAll(slots)
+        lineEdits.clear()
+        layout = type
+        heldRatio = null
+    }
+
     fun tapCell(index: Int) {
         val from = activePhoto
+        val line = addingLine
         when {
+            line != null -> addLine(index, line)
             isSwapping && from != null -> swapCells(from, index)
             shownPhotos[index] == null -> if (photoCount == 0) addPhotos() else pickForCell(index)
             else -> selectedPhoto = if (index == from) null else index
@@ -303,6 +379,10 @@ fun EditorScreen() {
         selectedStickerId = null
         title = TitleDecoration()
         layout = CollageType.GRID_2X2
+        freeCells = null
+        lineEdits.clear()
+        wholeLines = true
+        addingLine = null
         customGrid.changeCols(3)
         customGrid.changeRows(3)
         customGrid.resetLines()
@@ -328,6 +408,7 @@ fun EditorScreen() {
     }
 
     BackHandler(enabled = activePhoto != null) { clearPhotoSelection() }
+    BackHandler(enabled = addingLine != null) { addingLine = null }
 
     if (showResetDialog) {
         AlertDialog(
@@ -400,7 +481,13 @@ fun EditorScreen() {
                     onDragStart = { clearPhotoSelection() },
                     onSwapCells = { from, to -> swapCells(from, to); clearPhotoSelection() },
                     onEditTitle = { showTitleDialog = true },
-                    customGrid = customGrid.takeIf { layout == CollageType.CUSTOM && tool == Tool.LAYOUT }
+                    customGrid = customGrid.takeIf { layout == CollageType.CUSTOM && tool == Tool.LAYOUT },
+                    wholeLines = wholeLines,
+                    showLineHandles = layout == CollageType.FREE && tool == Tool.LAYOUT && activePhoto == null,
+                    onMoveLine = { next: List<CellRect>, isNewEdit: Boolean ->
+                        clearPhotoSelection()
+                        editLines(next, isNewEdit = isNewEdit)
+                    }.takeIf { importProgress == null }
                 )
                 if (tool == Tool.STICKERS && activePhoto == null && stickers.isNotEmpty()) {
                     StickerLayer(
@@ -415,7 +502,7 @@ fun EditorScreen() {
             val progress = importProgress
             if (progress != null) {
                 LoadingBadge(progress.first, progress.second)
-            } else if (photoCount == 0) {
+            } else if (photoCount == 0 && addingLine == null) {
                 AddPhotosButton(onClick = { addPhotos() })
             }
         }
@@ -452,11 +539,13 @@ fun EditorScreen() {
                     Tool.LAYOUT -> LayoutPanel(
                         selected = layout,
                         customGrid = customGrid,
-                        cellsOf = { cellsFor(it, customGrid, loadedAspects, layoutTargetRatio) },
-                        onSelect = { type ->
-                            if (type == CollageType.AUTO_ROWS) photos.removeAll { it == null }
-                            layout = type
-                        }
+                        cellsOf = { cellsFor(it, customGrid, loadedAspects, layoutTargetRatio, freeCells ?: cells) },
+                        onSelect = { selectLayout(it) },
+                        addingLine = addingLine,
+                        onAddingLine = { addingLine = it },
+                        wholeLines = wholeLines,
+                        onWholeLines = { wholeLines = it },
+                        onUndo = { undoLine() }.takeIf { lineEdits.isNotEmpty() }
                     )
                     Tool.RATIO -> RatioPanel(
                         settings = settings,
@@ -501,7 +590,7 @@ fun EditorScreen() {
                 hasTitle = title.isActive,
                 onAddPhotos = { addPhotos() },
                 onTitle = { clearPhotoSelection(); showTitleDialog = true },
-                onSelect = { clearPhotoSelection(); tool = it }
+                onSelect = { clearPhotoSelection(); addingLine = null; tool = it }
             )
         }
     }
@@ -741,7 +830,12 @@ private fun LayoutPanel(
     selected: CollageType,
     customGrid: CustomGridState,
     cellsOf: (CollageType) -> List<CellRect>,
-    onSelect: (CollageType) -> Unit
+    onSelect: (CollageType) -> Unit,
+    addingLine: Boolean?,
+    onAddingLine: (Boolean?) -> Unit,
+    wholeLines: Boolean,
+    onWholeLines: (Boolean) -> Unit,
+    onUndo: (() -> Unit)?
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         LazyRow(
@@ -772,12 +866,27 @@ private fun LayoutPanel(
                 }
             }
         }
-        if (selected == CollageType.CUSTOM) {
+        if (addingLine != null) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(if (addingLine) VerticalLineIcon else HorizontalLineIcon, null, tint = AccentLight, modifier = Modifier.size(20.dp))
+                Text(stringResource(R.string.add_line_hint), color = AccentLight, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                if (onUndo != null) LineChip(R.string.undo, UndoIcon, onClick = onUndo)
+                LineChip(R.string.done, highlighted = true, onClick = { onAddingLine(null) })
+            }
+        } else Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selected == CollageType.CUSTOM) {
                 Stepper(
                     label = stringResource(R.string.columns),
                     value = customGrid.cols,
@@ -796,7 +905,38 @@ private fun LayoutPanel(
                 )
                 TextLink(R.string.grid_even) { customGrid.resetLines() }
             }
+            LineChip(R.string.add_line_vertical, VerticalLineIcon, onClick = { onAddingLine(true) })
+            LineChip(R.string.add_line_horizontal, HorizontalLineIcon, onClick = { onAddingLine(false) })
+            if (selected == CollageType.FREE) {
+                if (onUndo != null) LineChip(R.string.undo, UndoIcon, iconOnly = true, onClick = onUndo)
+                LineChip(R.string.line_piece, highlighted = !wholeLines, onClick = { onWholeLines(!wholeLines) })
+            } else if (selected != CollageType.CUSTOM) {
+                Text(stringResource(R.string.move_line_hint), color = Subtle, fontSize = 12.sp, maxLines = 1)
+            }
         }
+    }
+}
+
+@Composable
+private fun LineChip(
+    @StringRes label: Int,
+    icon: ImageVector? = null,
+    highlighted: Boolean = false,
+    iconOnly: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(if (highlighted) Accent else Dark700)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) Icon(icon, stringResource(label).takeIf { iconOnly }, tint = White, modifier = Modifier.size(18.dp))
+        if (!iconOnly) Text(stringResource(label), color = White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1019,8 +1159,12 @@ internal fun CollagePreview(
     onDragStart: () -> Unit,
     onSwapCells: (from: Int, to: Int) -> Unit,
     onEditTitle: () -> Unit,
-    customGrid: CustomGridState?
+    customGrid: CustomGridState?,
+    wholeLines: Boolean = true,
+    showLineHandles: Boolean = false,
+    onMoveLine: ((cells: List<CellRect>, isNewEdit: Boolean) -> Unit)? = null
 ) {
+    val haptics = LocalHapticFeedback.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val wPx = constraints.maxWidth.toFloat()
@@ -1051,33 +1195,81 @@ internal fun CollagePreview(
             derivedStateOf { if (draggedCell == null) null else cellAt(currentRects, dragPosition.x, dragPosition.y) }
         }
 
-        rects.forEachIndexed { i, r ->
-            key(i) {
-                CollageCell(
-                    photo = photos[i],
-                    index = i,
-                    defaultScaleMode = defaultScaleMode,
-                    cornerRadius = cornerRadius,
-                    isSelected = i == selectedPhoto || (i == dropCell && i != draggedCell),
-                    isDragged = i == draggedCell,
-                    onTap = { onTapCell(i) },
-                    onDrag = { position ->
-                        if (draggedCell == null) onDragStart()
-                        dragPosition = position + Offset(r.left, r.top)
-                        draggedCell = i
-                    },
-                    onDragEnd = { dropped ->
-                        val target = dropCell
-                        draggedCell = null
-                        if (dropped && target != null) {
-                            // Letting go over the same cell selects the photo, like a tap.
-                            if (target == i) onTapCell(i) else onSwapCells(i, target)
+        // The line being moved. It is held and dragged like a photo, so taps and pans near it still work.
+        var movedLine by remember { mutableStateOf<CellLine?>(null) }
+        val lineReach = with(density) { LINE_REACH.toPx() }
+        val findLine by rememberUpdatedState { point: Offset ->
+            if (onMoveLine == null) null
+            else lineAt(cells, linesBetween(cells, wholeLines), regions.photoRect, spacingPx, lineReach, point.x, point.y)
+        }
+        val currentCells by rememberUpdatedState(cells)
+        val currentBounds by rememberUpdatedState(regions.photoRect)
+        val currentOnMoveLine by rememberUpdatedState(onMoveLine)
+        val lineGesture = Modifier.pointerInput(Unit) {
+            var line: CellLine? = null
+            var startCells = emptyList<CellRect>()
+            var startPoint = Offset.Zero
+            var hasMoved = false
+            detectLongPressDrag(
+                accepts = { findLine(it) != null },
+                onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                onDrag = { point ->
+                    val held = line ?: findLine(point)?.also {
+                        line = it
+                        startCells = currentCells
+                        startPoint = point
+                        hasMoved = false
+                        movedLine = it
+                    }
+                    if (held != null) {
+                        val moved = if (held.vertical) (point.x - startPoint.x) / currentBounds.width
+                        else (point.y - startPoint.y) / currentBounds.height
+                        val next = moveLine(startCells, held, held.position + moved)
+                        if (next != currentCells) {
+                            currentOnMoveLine?.invoke(next, !hasMoved)
+                            hasMoved = true
                         }
-                    },
-                    modifier = Modifier
-                        .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
-                        .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
-                )
+                        val first = next[held.before.first()]
+                        movedLine = held.copy(position = if (held.vertical) first.right else first.bottom)
+                    }
+                },
+                onEnd = {
+                    line = null
+                    movedLine = null
+                }
+            )
+        }
+
+        Box(Modifier.fillMaxSize().then(lineGesture)) {
+            rects.forEachIndexed { i, r ->
+                key(i) {
+                    CollageCell(
+                        photo = photos[i],
+                        index = i,
+                        defaultScaleMode = defaultScaleMode,
+                        cornerRadius = cornerRadius,
+                        isSelected = i == selectedPhoto || (i == dropCell && i != draggedCell),
+                        isDragged = i == draggedCell,
+                        onTap = { onTapCell(i) },
+                        canDragFrom = { position -> findLine(position + Offset(r.left, r.top)) == null },
+                        onDrag = { position ->
+                            if (draggedCell == null) onDragStart()
+                            dragPosition = position + Offset(r.left, r.top)
+                            draggedCell = i
+                        },
+                        onDragEnd = { dropped ->
+                            val target = dropCell
+                            draggedCell = null
+                            if (dropped && target != null) {
+                                // Letting go over the same cell selects the photo, like a tap.
+                                if (target == i) onTapCell(i) else onSwapCells(i, target)
+                            }
+                        },
+                        modifier = Modifier
+                            .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+                            .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
+                    )
+                }
             }
         }
 
@@ -1105,6 +1297,12 @@ internal fun CollagePreview(
         }
 
         if (customGrid != null) GridLineHandles(customGrid, regions.photoRect)
+        val shownLine = movedLine
+        if (shownLine != null) {
+            MovedLine(shownLine, regions.photoRect)
+        } else if (showLineHandles) {
+            linesBetween(cells, wholeLines = false).forEach { LineHandle(it, regions.photoRect) }
+        }
 
         // A smaller copy of the moved photo follows the finger, so the target cell stays visible.
         val dragged = draggedCell
@@ -1166,6 +1364,44 @@ private fun GridLineHandles(grid: CustomGridState, photoRect: PxRect) {
     }
 }
 
+/** Shows that a line of the Free layout can be moved. Touches go to the collage underneath. */
+@Composable
+private fun LineHandle(line: CellLine, photoRect: PxRect) {
+    val density = LocalDensity.current
+    val middle = (line.start + line.end) / 2f
+    val x = photoRect.left + photoRect.width * if (line.vertical) line.position else middle
+    val y = photoRect.top + photoRect.height * if (line.vertical) middle else line.position
+    val length = (line.end - line.start) * if (line.vertical) photoRect.height else photoRect.width
+    val long = min(28.dp, with(density) { length.toDp() } / 2)
+    val halfLong = with(density) { long.toPx() } / 2f
+    val halfShort = with(density) { 3.dp.toPx() }
+    Box(
+        Modifier
+            .offset {
+                IntOffset(
+                    (x - if (line.vertical) halfShort else halfLong).roundToInt(),
+                    (y - if (line.vertical) halfLong else halfShort).roundToInt()
+                )
+            }
+            .size(if (line.vertical) 6.dp else long, if (line.vertical) long else 6.dp)
+            .clip(CircleShape)
+            .background(Accent)
+            .border(1.dp, White, CircleShape)
+    )
+}
+
+/** Marks the line under the finger over its full length. */
+@Composable
+private fun MovedLine(line: CellLine, photoRect: PxRect) {
+    Canvas(Modifier.fillMaxSize()) {
+        fun point(along: Float) =
+            if (line.vertical) Offset(photoRect.left + line.position * photoRect.width, photoRect.top + along * photoRect.height)
+            else Offset(photoRect.left + along * photoRect.width, photoRect.top + line.position * photoRect.height)
+        drawLine(Dark900, point(line.start), point(line.end), 6.dp.toPx())
+        drawLine(AccentLight, point(line.start), point(line.end), 3.dp.toPx())
+    }
+}
+
 @Composable
 private fun GridHandle(vertical: Boolean) {
     Box(
@@ -1186,6 +1422,7 @@ private fun CollageCell(
     isSelected: Boolean,
     isDragged: Boolean,
     onTap: () -> Unit,
+    canDragFrom: (Offset) -> Boolean,
     onDrag: (Offset) -> Unit,
     onDragEnd: (dropped: Boolean) -> Unit,
     modifier: Modifier
@@ -1207,6 +1444,7 @@ private fun CollageCell(
     } else {
         val label = stringResource(R.string.photo_cell, index + 1)
         val currentOnTap by rememberUpdatedState(onTap)
+        val currentCanDragFrom by rememberUpdatedState(canDragFrom)
         val currentOnDrag by rememberUpdatedState(onDrag)
         val currentOnDragEnd by rememberUpdatedState(onDragEnd)
         val haptics = LocalHapticFeedback.current
@@ -1219,6 +1457,7 @@ private fun CollageCell(
                 .pointerInput(Unit) { detectTapGestures { currentOnTap() } }
                 .pointerInput(Unit) {
                     detectLongPressDrag(
+                        accepts = { currentCanDragFrom(it) },
                         onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                         onDrag = { currentOnDrag(it) },
                         onEnd = { currentOnDragEnd(it) }
@@ -1247,13 +1486,16 @@ private fun SelectionOutline(shape: Shape) {
  * leaves the gesture to the photo's own pan and zoom.
  *
  * Events are read in the initial pass, before the photo sees them, and are consumed after the long press.
+ * Gestures that start where [accepts] is false are ignored.
  */
 private suspend fun PointerInputScope.detectLongPressDrag(
+    accepts: (Offset) -> Boolean,
     onLongPress: () -> Unit,
     onDrag: (Offset) -> Unit,
     onEnd: (dropped: Boolean) -> Unit
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    if (!accepts(down.position)) return@awaitEachGesture
     val gaveUp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)

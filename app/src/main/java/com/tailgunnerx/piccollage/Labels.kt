@@ -10,6 +10,7 @@ import androidx.annotation.StringRes
 val CollageType.labelRes: Int
     get() = when (this) {
         CollageType.AUTO_ROWS -> R.string.layout_auto
+        CollageType.FREE -> R.string.layout_free
         CollageType.SPLIT_VERTICAL -> R.string.layout_split_v
         CollageType.SPLIT_HORIZONTAL -> R.string.layout_split_h
         CollageType.BIG_LEFT -> R.string.layout_big_left

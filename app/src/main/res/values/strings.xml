@@ -36,6 +36,7 @@
     <string name="photo_cell">Photo %1$d</string>
     <string name="empty_cell">Empty cell %1$d. Add a photo</string>
     <string name="layout_auto">Auto</string>
+    <string name="layout_free">Free</string>
     <string name="layout_split_v">2 columns</string>
     <string name="layout_split_h">2 rows</string>
     <string name="layout_big_left">Big left</string>
@@ -50,6 +51,14 @@
     <string name="columns">Columns</string>
     <string name="rows">Rows</string>
     <string name="grid_even">Even out</string>
+    <string name="add_line_vertical">Vertical line</string>
+    <string name="add_line_horizontal">Horizontal line</string>
+    <string name="add_line_hint">Tap a cell to split it</string>
+    <string name="move_line_hint">Hold a line to move it</string>
+    <string name="line_piece">One piece only</string>
+    <string name="undo">Undo</string>
+    <string name="cell_too_small">This cell is too small to split</string>
+    <string name="cells_limit">A collage can have up to %1$d cells</string>
     <string name="ratio_auto">Auto</string>
     <string name="ratio_match">Fit photos</string>
     <string name="ratio_square">Square</string>

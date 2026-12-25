@@ -34,4 +34,7 @@ val SwapIcon = lineIcon("Swap", "M4 8H19M15.5 4.5L19 8L15.5 11.5M20 16H5M8.5 12.
 val ReplaceIcon = lineIcon("Replace", "M6 4H18A2 2 0 0 1 20 6V18A2 2 0 0 1 18 20H6A2 2 0 0 1 4 18V6A2 2 0 0 1 6 4ZM4 16L8.5 11.5L17 20M14 14.5L16 12.5L20 16.5M15.5 8.3V8.4")
 val DeleteIcon = lineIcon("Delete", "M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16")
 val CloseIcon = lineIcon("Close", "M6 6L18 18M18 6L6 18")
+val VerticalLineIcon = lineIcon("VerticalLine", "M6 4H18A2 2 0 0 1 20 6V18A2 2 0 0 1 18 20H6A2 2 0 0 1 4 18V6A2 2 0 0 1 6 4ZM12 4V20")
+val HorizontalLineIcon = lineIcon("HorizontalLine", "M6 4H18A2 2 0 0 1 20 6V18A2 2 0 0 1 18 20H6A2 2 0 0 1 4 18V6A2 2 0 0 1 6 4ZM4 12H20")
+val UndoIcon = lineIcon("Undo", "M9 14L4 9L9 4M4 9H14A6 6 0 0 1 14 21H11")
 val PlusIcon = lineIcon("Plus", "M12 5V19M5 12H19")

@@ -42,6 +42,13 @@ data class ChangelogEntry(val version: String, val date: String, val notes: Stri
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        version = "1.7",
+        date = "2026-12-25",
+        notes = "• Hold the line between two cells and drag it to resize them, in every layout\n" +
+            "• Added Vertical line and Horizontal line: tap a cell to split it and make your own layout\n" +
+            "• Added the Free layout, which keeps the cells you made, with Undo"
+    ),
+    ChangelogEntry(
         version = "1.6",
         date = "2026-12-24",
         notes = "• Hold a photo and drag it onto another cell to swap them\n" +

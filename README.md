@@ -12,6 +12,7 @@ My Collage is a fork of [PicCollage for Android](https://github.com/tailgunnerx/
 
 - **📥 Add Many Photos at Once** *(new in this fork)*: Pick up to 25 photos and get a layout that fits them.
 - **🧩 Auto Layout** *(new in this fork)*: Rows that fit any number of photos with little or no cropping.
+- **✂️ Free Layout** *(new in this fork)*: Hold any line between cells to move it, or split a cell with a new vertical or horizontal line.
 - **🎨 50 Dynamic Gradient Borders:** A massive library of Neon, Cyberpunk, Holographic, Luxury Metallics, Pastels, Botanicals, and Conical Sweep gradients.
 - **🎨 24 Procedural Themed Borders:** Vector-drawn skulls & crossbones, gothic cobwebs, ghosts, Beach Vibes waves, Tropical palms, Camping pines & tents, Baby Blue & Baby Pink clouds, Pet Paws, Celestial planets, Checkerboard, and seasonal classics.
 - **📐 11 Pro Layouts + Custom Grid Builder:** Includes `3×3` grid plus a custom builder where you choose rows & columns and drag the divider lines.

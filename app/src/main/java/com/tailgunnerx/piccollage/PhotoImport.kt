@@ -77,7 +77,8 @@ data class PhotoPlan<T : Any>(val slots: List<T?>, val layout: CollageType)
  * Decides where newly [added] photos go.
  *
  * - They fill the empty cells of the [current] layout when the collage already has photos and
- *   there is room for all of them, or when they fill an empty layout exactly.
+ *   there is room for all of them, or when they fill an empty layout exactly. A Free layout was
+ *   made by the user, so having enough room is always enough to keep it.
  * - Otherwise the layout changes to one that fits every photo.
  *
  * Photos in [current] beyond [cellCount] are not visible in the current layout. They stay at the
@@ -97,7 +98,7 @@ fun <T : Any> planAddPhotos(
     val emptyCells = cellCount - visible.size
 
     val fits = layout != CollageType.AUTO_ROWS &&
-        if (visible.isEmpty()) added.size == cellCount else added.size <= emptyCells
+        if (visible.isEmpty() && layout != CollageType.FREE) added.size == cellCount else added.size <= emptyCells
     if (fits) {
         val next = added.iterator()
         val filled = slots.map { it ?: if (next.hasNext()) next.next() else null }

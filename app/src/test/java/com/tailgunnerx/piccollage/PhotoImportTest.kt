@@ -117,4 +117,10 @@ class PhotoImportTest {
         assertEquals(null, cellAt(cells, 105f, 50f))
         assertEquals(null, cellAt(cells, 50f, -1f))
     }
+
+    @Test
+    fun aFreeLayoutIsKeptWhenItHasRoom() {
+        val plan = planAddPhotos(emptyList(), 5, CollageType.FREE, listOf("a", "b", "c"))
+        assertEquals(PhotoPlan(listOf("a", "b", "c", null, null), CollageType.FREE), plan)
+    }
 }
